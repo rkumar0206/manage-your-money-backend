@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -142,8 +143,8 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         // LIFO Check: Only allow deleting the latest payment
         validateIsLatest(payment.getRenter().getId(), paymentId);
 
+        deleteFromFirestore(payment.getFirestoreKey(), userId);
         paymentRepository.delete(payment);
-        deleteFromFirestore(payment.getFirestoreKey());
         log.info("Payment {} deleted by user {}", paymentId, userId);
     }
 
@@ -349,6 +350,9 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
 
         try {
             String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
             firestoreService.save(
                     RenterAdapters.renterPaymentToRenterPaymentItem(
                             renter, payment, uid
@@ -373,10 +377,15 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         }
     }
 
-    private void deleteFromFirestore(String key) {
+    private void deleteFromFirestore(String key, Long userId) {
 
         // save to firestore
         try {
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
+
             firestoreService.delete(RenterPaymentItem.class, key);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete item from firestore", e);

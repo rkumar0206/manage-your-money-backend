@@ -153,7 +153,7 @@ public class ExpenseServiceImpl implements ExpenseService {
 
         // 1. Resolve UID based on email
         String email = userService.getCurrentUserDetails(userId).getEmail();
-        String uid = "rkumar0206mnirks@gmail.com".equalsIgnoreCase(email)
+        String uid = ("rkumar0206mnirks@gmail.com".equalsIgnoreCase(email) || "rohit.kumar.mnirks".equalsIgnoreCase(email))
                 ? "IgkfuqhwpZh2CIXjdqZKxzxbe4j1"
                 : firestoreService.getUid(email);
 
@@ -622,6 +622,10 @@ public class ExpenseServiceImpl implements ExpenseService {
     private void uploadToFirestore(Expense expense, Long userId, boolean update) {
 
         String uid = helperService.getUid(userId);
+
+        if (!StringUtils.hasText(uid)) {
+            return;
+        }
 
         try {
             ExpenseItem expenseItem = ExpenseAdapter.toExpenseItem(

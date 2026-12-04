@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -65,10 +66,13 @@ public class PropertyServiceImpl implements PropertyService {
         property = propertyRepository.save(property);
 
         String uid = helperService.getUid(userId);
-        uploadToFirestore(
-                RenterAdapters.propertyToPropertyItem(property, uid),
-                false
-        );
+        if (StringUtils.hasText(uid)) {
+            uploadToFirestore(
+                    RenterAdapters.propertyToPropertyItem(property, uid),
+                    false
+            );
+        }
+
 
         log.info("Property '{}' created by user {}", property.getId(), userId);
         return mapToResponse(property);
@@ -145,11 +149,12 @@ public class PropertyServiceImpl implements PropertyService {
         property = propertyRepository.save(property);
 
         String uid = helperService.getUid(userId);
-        uploadToFirestore(
-                RenterAdapters.propertyToPropertyItem(property, uid),
-                true
-        );
-
+        if (StringUtils.hasText(uid)) {
+            uploadToFirestore(
+                    RenterAdapters.propertyToPropertyItem(property, uid),
+                    false
+            );
+        }
         return mapToResponse(property);
     }
 
@@ -158,7 +163,7 @@ public class PropertyServiceImpl implements PropertyService {
     public void deleteProperty(Long userId, Long propertyId) {
         Property property = getPropertyOrThrow(userId, propertyId);
 
-        deleteFromFirestore(property.getFirestoreKey());
+        deleteFromFirestore(property.getFirestoreKey(), userId);
         deleteRentersAndPaymentsFromFirestore(property.getId(), userId);
 
         // Note: Because of ON DELETE CASCADE in the DB,
@@ -169,6 +174,11 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     private void deleteRentersAndPaymentsFromFirestore(Long propertyId, Long userId) {
+
+        String uid = helperService.getUid(userId);
+        if (!StringUtils.hasText(uid)) {
+            return;
+        }
 
         try {
             List<String> firestoreKeyByPropertyIdAndUserId = paymentRepository.findFirestoreKeyByPropertyIdAndUserId(propertyId, userId);
@@ -216,10 +226,14 @@ public class PropertyServiceImpl implements PropertyService {
         }
     }
 
-    private void deleteFromFirestore(String key) {
+    private void deleteFromFirestore(String key, Long userId) {
 
         // save to firestore
         try {
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
             firestoreService.delete(PropertyItem.class, key);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete item from firestore", e);

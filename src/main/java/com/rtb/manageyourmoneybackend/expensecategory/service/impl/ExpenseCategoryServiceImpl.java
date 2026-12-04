@@ -30,6 +30,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -124,7 +126,11 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     private void uploadToFirestore(ExpenseCategory category, Long userId, boolean update) {
 
         try {
-            firestoreService.save(ExpenseCategoryAdapter.toCategoryItem(helperService.getUid(userId), category), update);
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
+            firestoreService.save(ExpenseCategoryAdapter.toCategoryItem(uid, category), update);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to upload to firestore", e);
             category.setSynced(false);

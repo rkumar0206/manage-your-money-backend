@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -181,7 +182,7 @@ public class RenterServiceImpl implements RenterService {
         Renter renter = getRenterOrThrow(userId, renterId);
 
         deletePaymentsFromFirestore(renterId, userId);
-        deleteFromFirestore(renter.getFirestoreKey());
+        deleteFromFirestore(renter.getFirestoreKey(), userId);
         renterRepository.delete(renter);
         log.info("Renter {} deleted by user {}", renterId, userId);
     }
@@ -189,6 +190,10 @@ public class RenterServiceImpl implements RenterService {
     private void deletePaymentsFromFirestore(Long renterId, Long userId) {
 
         try {
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
             firestoreService.deleteBatch(RenterPaymentItem.class, paymentRepository.findFirestoreKeyByRenterIdAndUserId(renterId, userId));
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete the payments{}", e.getMessage());
@@ -236,7 +241,11 @@ public class RenterServiceImpl implements RenterService {
     private void uploadToFirestore(Renter renter, Property property, Long userId, boolean update) {
 
         try {
-            firestoreService.save(RenterAdapters.renterToRenterItem(renter, property, 0.0, helperService.getUid(userId)), update);
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
+            firestoreService.save(RenterAdapters.renterToRenterItem(renter, property, 0.0, uid), update);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to upload to firestore", e);
             renter.setSynced(false);
@@ -244,10 +253,16 @@ public class RenterServiceImpl implements RenterService {
         }
     }
 
-    private void deleteFromFirestore(String key) {
+    private void deleteFromFirestore(String key, Long userId) {
 
         // save to firestore
         try {
+
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
+
             firestoreService.delete(RenterItem.class, key);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete item from firestore", e);
