@@ -20,6 +20,21 @@ public interface RenterPaymentRepository extends JpaRepository<RenterPayment, Lo
     Optional<RenterPayment> findByIdAndUserId(Long id, Long userId);
     Optional<RenterPayment> findTopByRenterIdOrderByCreatedDesc(Long renterId);
 
+    @Query(
+            """
+            select rp.firestoreKey from RenterPayment rp where rp.renter.property.id = :propertyId and rp.user.id = :userId
+            """
+    )
+    List<String> findFirestoreKeyByPropertyIdAndUserId(Long propertyId, Long userId);
+
+    @Query(
+            """
+            select rp.firestoreKey from RenterPayment rp where rp.renter.id = :renterId and rp.user.id = :userId
+            """
+    )
+    List<String> findFirestoreKeyByRenterIdAndUserId(Long renterId, Long userId);
+
+
     @Query("select sum(rp.amountPaid) from RenterPayment rp where rp.renter.id = :renterId")
     BigDecimal getTotalPaymentAmountByRenterId(Long renterId);
 

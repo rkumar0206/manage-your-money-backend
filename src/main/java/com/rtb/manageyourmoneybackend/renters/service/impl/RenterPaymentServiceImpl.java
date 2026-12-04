@@ -1,7 +1,11 @@
 package com.rtb.manageyourmoneybackend.renters.service.impl;
 
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterPaymentItem;
+import com.rtb.manageyourmoneybackend.firebase.sevice.FirestoreService;
+import com.rtb.manageyourmoneybackend.renters.adapters.RenterAdapters;
 import com.rtb.manageyourmoneybackend.renters.dto.RenterPaymentPrefillResponse;
 import com.rtb.manageyourmoneybackend.renters.dto.RenterPaymentRequest;
 import com.rtb.manageyourmoneybackend.renters.dto.RenterPaymentResponse;
@@ -27,6 +31,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -37,6 +42,8 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
     private final RenterPaymentRepository paymentRepository;
     private final RenterRepository renterRepository;
     private final RenterPaymentMapper paymentMapper;
+    private final FirestoreService firestoreService;
+    private final HelperServiceImpl helperService;
 
     @Override
     @Transactional
@@ -58,8 +65,12 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         // 3. Build and save entity
         RenterPayment payment = buildPaymentEntity(req, renter, math, previousDue);
 
+        payment.setFirestoreKey(UUID.randomUUID().toString());
+
         payment = paymentRepository.save(payment);
         renterRepository.save(renter);
+
+        uploadToFirestore(payment, renter, userId, false);
 
         log.info("Payment created for renter {} by user {}", renter.getId(), userId);
         return mapToResponseWithDue(payment);
@@ -117,6 +128,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         payment.setModified(Instant.now());
 
         payment = paymentRepository.save(payment);
+        uploadToFirestore(payment, payment.getRenter(), userId, true);
 
         return mapToResponseWithDue(payment);
     }
@@ -131,6 +143,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         validateIsLatest(payment.getRenter().getId(), paymentId);
 
         paymentRepository.delete(payment);
+        deleteFromFirestore(payment.getFirestoreKey());
         log.info("Payment {} deleted by user {}", paymentId, userId);
     }
 
@@ -179,7 +192,12 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
             int tm = last.getToMonth() != null ? last.getToMonth() : 1;
             int ty = last.getToYear() != null ? last.getToYear() : LocalDate.now().getYear();
 
-            if (tm == 12) { tm = 1; ty++; } else { tm++; }
+            if (tm == 12) {
+                tm = 1;
+                ty++;
+            } else {
+                tm++;
+            }
             nextForMonth = tm;
             nextForYear = ty;
             nextToMonth = tm;
@@ -296,8 +314,10 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         BigDecimal currentPeriodTotal = baseRent.add(parking).add(extrasTotal);
 
         if (req.getBillPeriodType() == BillPeriodType.BY_MONTH) {
-            BigDecimal months = BigDecimal.valueOf(req.getNumberOfMonths() != null ? req.getNumberOfMonths() : 1);
-            currentPeriodTotal = currentPeriodTotal.multiply(months);
+            int months = CommonAppUtil.calculateMonthsBetween(
+                    req.getFromMonth(), req.getFromYear(), req.getToMonth(), req.getToYear()
+            );
+            currentPeriodTotal = currentPeriodTotal.multiply(BigDecimal.valueOf(months));
         }
 
         // 2. Add electricity and apply the previous due/advance ONLY ONCE
@@ -325,6 +345,43 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         return BigDecimal.ZERO;
     }
 
+    private void uploadToFirestore(RenterPayment payment, Renter renter, Long userId, boolean update) {
+
+        try {
+            String uid = helperService.getUid(userId);
+            firestoreService.save(
+                    RenterAdapters.renterPaymentToRenterPaymentItem(
+                            renter, payment, uid
+                    ),
+                    update
+            );
+
+            // update due or advance for renter
+            firestoreService.save(
+                    RenterAdapters.renterToRenterItem(renter,
+                            renter.getProperty(),
+                            getDueOrAdvanceAmount(payment).doubleValue(),
+                            uid
+                    ),
+                    true
+            );
+
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to upload to firestore", e);
+            payment.setSynced(false);
+            paymentRepository.save(payment);
+        }
+    }
+
+    private void deleteFromFirestore(String key) {
+
+        // save to firestore
+        try {
+            firestoreService.delete(RenterPaymentItem.class, key);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete item from firestore", e);
+        }
+    }
 
     /**
      * Builds the entity from the request and calculated math (used in createPayment).
@@ -353,10 +410,10 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
                 .fromYear(req.getFromYear())
                 .toMonth(req.getToMonth())
                 .toYear(req.getToYear())
-                .numberOfMonths(req.getNumberOfMonths())
+                .numberOfMonths(CommonAppUtil.calculateMonthsBetween(req.getFromMonth(), req.getFromYear(), req.getToMonth(), req.getToYear()))
                 .fromDate(req.getFromDate())
                 .toDate(req.getToDate())
-                .numberOfDays(req.getNumberOfDays())
+                .numberOfDays(CommonAppUtil.calculateDays(req.getFromDate(), req.getToDate()))
                 .created(Instant.now())
                 .modified(Instant.now())
                 .build();

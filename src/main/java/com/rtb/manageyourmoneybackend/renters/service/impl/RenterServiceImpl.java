@@ -2,7 +2,13 @@ package com.rtb.manageyourmoneybackend.renters.service.impl;
 
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.model.SimpleMessageResponse;
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.PropertyItem;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterItem;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterPaymentItem;
+import com.rtb.manageyourmoneybackend.firebase.sevice.FirestoreService;
+import com.rtb.manageyourmoneybackend.renters.adapters.RenterAdapters;
 import com.rtb.manageyourmoneybackend.renters.dto.RenterRequest;
 import com.rtb.manageyourmoneybackend.renters.dto.RenterResponse;
 import com.rtb.manageyourmoneybackend.renters.entity.Property;
@@ -26,9 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -41,6 +47,8 @@ public class RenterServiceImpl implements RenterService {
     private final UserRepository userRepository;
     private final RenterMapper renterMapper;
     private final RenterPaymentRepository paymentRepository;
+    private final FirestoreService firestoreService;
+    private final HelperServiceImpl helperService;
 
     @Override
     @Transactional
@@ -69,6 +77,7 @@ public class RenterServiceImpl implements RenterService {
             renter.setFirestoreKey(UUID.randomUUID().toString());
         }
 
+        renter.setFirestoreKey(UUID.randomUUID().toString());
         renter.setCreated(Instant.now());
         renter.setModified(Instant.now());
 
@@ -80,6 +89,9 @@ public class RenterServiceImpl implements RenterService {
         setRenterIdAndPassword(renter);
 
         renter = renterRepository.save(renter);
+
+        uploadToFirestore(renter, property, userId, false);
+
         log.info("Renter {} created in property {}", renter.getId(), property.getId());
 
         return renterMapper.toResponse(renter);
@@ -120,7 +132,7 @@ public class RenterServiceImpl implements RenterService {
 
         if (renter.getStatus() == RenterStatus.ACTIVE) {
             renter.setStatus(RenterStatus.INACTIVE);
-        }else {
+        } else {
             renter.setStatus(RenterStatus.ACTIVE);
         }
 
@@ -155,6 +167,8 @@ public class RenterServiceImpl implements RenterService {
         renter.setModified(Instant.now());
 
         renter = renterRepository.save(renter);
+        uploadToFirestore(renter, renter.getProperty(), userId, true);
+
         return renterMapper.toResponse(renter);
     }
 
@@ -165,8 +179,21 @@ public class RenterServiceImpl implements RenterService {
         CommonAppUtil.validateIdField(renterId, "renterId");
 
         Renter renter = getRenterOrThrow(userId, renterId);
+
+        deletePaymentsFromFirestore(renterId, userId);
+        deleteFromFirestore(renter.getFirestoreKey());
         renterRepository.delete(renter);
         log.info("Renter {} deleted by user {}", renterId, userId);
+    }
+
+    private void deletePaymentsFromFirestore(Long renterId, Long userId) {
+
+        try {
+            firestoreService.deleteBatch(RenterPaymentItem.class, paymentRepository.findFirestoreKeyByRenterIdAndUserId(renterId, userId));
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete the payments{}", e.getMessage());
+        }
+
     }
 
     // --- Helper Methods ---
@@ -204,5 +231,26 @@ public class RenterServiceImpl implements RenterService {
     private Renter getRenterOrThrow(Long userId, Long renterId) {
         return renterRepository.findByIdAndUserId(renterId, userId)
                 .orElseThrow(() -> new AccessDeniedException("Renter not found or access denied"));
+    }
+
+    private void uploadToFirestore(Renter renter, Property property, Long userId, boolean update) {
+
+        try {
+            firestoreService.save(RenterAdapters.renterToRenterItem(renter, property, 0.0, helperService.getUid(userId)), update);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to upload to firestore", e);
+            renter.setSynced(false);
+            renterRepository.save(renter);
+        }
+    }
+
+    private void deleteFromFirestore(String key) {
+
+        // save to firestore
+        try {
+            firestoreService.delete(RenterItem.class, key);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete item from firestore", e);
+        }
     }
 }

@@ -30,6 +30,13 @@ public interface RenterRepository extends JpaRepository<Renter, Long> {
             @Param("userId") Long userId
     );
 
+    @Query(
+            """
+                select r.firestoreKey from Renter r where r.property.id = :propertyId and r.user.id = :userId
+            """
+    )
+    List<String> findFirestoreKeysByPropertyIdAndUserId(Long propertyId, Long userId);
+
     // Find a specific renter ensuring it belongs to the user
     Optional<Renter> findByIdAndUserId(Long id, Long userId);
 

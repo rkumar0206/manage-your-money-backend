@@ -172,4 +172,12 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="001-5-add-firestore-key-to-property" author="rohit">
+        <addColumn tableName="properties">
+            <column name="firestore_key" type="varchar(255)">
+                <constraints unique="true" nullable="true" uniqueConstraintName="uqproperty_firestore_key"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

@@ -43,10 +43,8 @@ public class RenterPaymentRequest {
     private Integer fromYear;
     private Integer toYear;
     private Integer toMonth;
-    private Integer numberOfMonths;
 
     // Date Type Fields (Used if billPeriodType == BY_DATE)
-    private Instant fromDate; // Epoch ms
-    private Instant toDate;   // Epoch ms
-    private Integer numberOfDays;
+    private Instant fromDate;
+    private Instant toDate;
 }

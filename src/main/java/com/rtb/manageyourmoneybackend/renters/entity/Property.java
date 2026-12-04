@@ -22,6 +22,9 @@ public class Property {
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity user;
 
+    @Column(name = "firestore_key", nullable = false, unique = true)
+    private String firestoreKey;
+
     @Column(nullable = false)
     private String name;
 

@@ -3,6 +3,10 @@ package com.rtb.manageyourmoneybackend.common.util;
 import java.math.BigDecimal;
 import java.security.InvalidParameterException;
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 public class CommonAppUtil {
 
@@ -70,4 +74,45 @@ public class CommonAppUtil {
 
         return result.toString();
     }
+
+    /**
+     * Calculates the number of days between two Instants (inclusive).
+     * Example: Nov 1 to Nov 1 = 1 day. Nov 1 to Nov 30 = 30 days.
+     */
+    public static int calculateDays(Instant fromDate, Instant toDate) {
+        if (fromDate == null || toDate == null) return 0;
+
+        LocalDate start = LocalDate.ofInstant(fromDate, ZoneId.systemDefault());
+        LocalDate end = LocalDate.ofInstant(toDate, ZoneId.systemDefault());
+
+        // ChronoUnit.DAYS.between is exclusive (e.g., Nov 1 to Nov 2 = 1 day).
+        // We add 1 to make it inclusive for billing purposes.
+        long days = ChronoUnit.DAYS.between(start, end);
+
+        return (int) days + 1;
+    }
+
+    /**
+     * Calculates the inclusive number of months between two year/month combinations.
+     * Example: (1, 2026, 1, 2026) -> 1 month
+     * Example: (11, 2026, 2, 2027) -> 4 months (Nov, Dec, Jan, Feb)
+     */
+    public static int calculateMonthsBetween(Integer fromMonth, Integer fromYear, Integer toMonth, Integer toYear) {
+        if (fromMonth == null || fromYear == null || toMonth == null || toYear == null) {
+            return 0;
+        }
+
+        // Validation: Ensure To Date is not before From Date
+        if (toYear < fromYear || (toYear.equals(fromYear) && toMonth < fromMonth)) {
+            throw new IllegalArgumentException("To month cannot be before From month");
+        }
+
+        // Calculate the total months difference
+        int yearDifference = toYear - fromYear;
+        int monthDifference = toMonth - fromMonth;
+
+        // (Years * 12) + Month Difference + 1 (to make it inclusive)
+        return (yearDifference * 12) + monthDifference + 1;
+    }
+
 }

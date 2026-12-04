@@ -1,6 +1,12 @@
 package com.rtb.manageyourmoneybackend.renters.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.expense.filter.DateRangePreset;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.PropertyItem;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterItem;
+import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterPaymentItem;
+import com.rtb.manageyourmoneybackend.firebase.sevice.FirestoreService;
+import com.rtb.manageyourmoneybackend.renters.adapters.RenterAdapters;
 import com.rtb.manageyourmoneybackend.renters.dto.PropertyRequest;
 import com.rtb.manageyourmoneybackend.renters.dto.PropertyResponse;
 import com.rtb.manageyourmoneybackend.renters.entity.Property;
@@ -22,6 +28,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -33,6 +41,8 @@ public class PropertyServiceImpl implements PropertyService {
     private final UserRepository userRepository;
     private final RenterPaymentRepository paymentRepository;
     private final RenterRepository renterRepository;
+    private final HelperServiceImpl helperService;
+    private final FirestoreService firestoreService;
 
     @Override
     @Transactional
@@ -47,13 +57,20 @@ public class PropertyServiceImpl implements PropertyService {
                 .user(user)
                 .name(request.getName())
                 .address(request.getAddress())
+                .firestoreKey(UUID.randomUUID().toString())
                 .created(Instant.now())
                 .modified(Instant.now())
                 .build();
 
         property = propertyRepository.save(property);
-        log.info("Property '{}' created by user {}", property.getId(), userId);
 
+        String uid = helperService.getUid(userId);
+        uploadToFirestore(
+                RenterAdapters.propertyToPropertyItem(property, uid),
+                false
+        );
+
+        log.info("Property '{}' created by user {}", property.getId(), userId);
         return mapToResponse(property);
     }
 
@@ -126,6 +143,13 @@ public class PropertyServiceImpl implements PropertyService {
         property.setModified(Instant.now());
 
         property = propertyRepository.save(property);
+
+        String uid = helperService.getUid(userId);
+        uploadToFirestore(
+                RenterAdapters.propertyToPropertyItem(property, uid),
+                true
+        );
+
         return mapToResponse(property);
     }
 
@@ -134,10 +158,31 @@ public class PropertyServiceImpl implements PropertyService {
     public void deleteProperty(Long userId, Long propertyId) {
         Property property = getPropertyOrThrow(userId, propertyId);
 
+        deleteFromFirestore(property.getFirestoreKey());
+        deleteRentersAndPaymentsFromFirestore(property.getId(), userId);
+
         // Note: Because of ON DELETE CASCADE in the DB,
         // deleting a property will automatically delete all its renters and payments.
         propertyRepository.delete(property);
+
         log.info("Property {} deleted by user {}", propertyId, userId);
+    }
+
+    private void deleteRentersAndPaymentsFromFirestore(Long propertyId, Long userId) {
+
+        try {
+            List<String> firestoreKeyByPropertyIdAndUserId = paymentRepository.findFirestoreKeyByPropertyIdAndUserId(propertyId, userId);
+            firestoreService.deleteBatch(RenterPaymentItem.class, firestoreKeyByPropertyIdAndUserId);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete the payments{}", e.getMessage());
+        }
+
+        try {
+            List<String> firestoreKeysByPropertyIdAndUserId = renterRepository.findFirestoreKeysByPropertyIdAndUserId(propertyId, userId);
+            firestoreService.deleteBatch(RenterItem.class, firestoreKeysByPropertyIdAndUserId);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete the renters{}", e.getMessage());
+        }
     }
 
     // --- Helper Methods ---
@@ -160,5 +205,24 @@ public class PropertyServiceImpl implements PropertyService {
                 .created(property.getCreated())
                 .modified(property.getModified())
                 .build();
+    }
+
+    private void uploadToFirestore(PropertyItem propertyItem, boolean update) {
+
+        try {
+            firestoreService.save(propertyItem, update);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to upload to firestore", e);
+        }
+    }
+
+    private void deleteFromFirestore(String key) {
+
+        // save to firestore
+        try {
+            firestoreService.delete(PropertyItem.class, key);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to delete item from firestore", e);
+        }
     }
 }
