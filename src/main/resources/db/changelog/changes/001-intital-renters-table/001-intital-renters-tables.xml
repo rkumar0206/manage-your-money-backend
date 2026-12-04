@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- =====================================================================================
+         TABLE: properties
+         ===================================================================================== -->
+    <changeSet id="001-1-create-properties" author="rohit">
+        <createTable tableName="properties">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="pk_properties"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="address" type="text">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint baseTableName="properties" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_properties_on_users" onDelete="CASCADE"/>
+        <createIndex tableName="properties" indexName="idx_properties_user">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- =====================================================================================
+         TABLE: renters
+         ===================================================================================== -->
+    <changeSet id="001-2-create-renters" author="rohit">
+        <createTable tableName="renters">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="pk_renters"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="property_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="firestore_key" type="varchar(255)">
+                <constraints unique="true" nullable="false" uniqueConstraintName="uq_renters_firestore_key"/>
+            </column>
+
+            <column name="name" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="mobile_number" type="varchar(50)"/>
+            <column name="email_id" type="varchar(255)"/>
+            <column name="room_number" type="varchar(50)"/>
+            <column name="occupation" type="varchar(255)"/>
+            <column name="no_of_family_members" type="int" defaultValueNumeric="1"/>
+
+            <column name="renter_id" type="varchar(100)"/>
+            <column name="renter_password" type="varchar(100)"/>
+
+            <column name="status" type="varchar(50)" defaultValue="ACTIVE"/>
+            <column name="image_url" type="text"/>
+
+            <!-- Renter Documents Array -->
+            <column name="documents" type="jsonb"/>
+
+            <column name="synced" type="boolean" defaultValueBoolean="false"/>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint baseTableName="renters" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_renters_on_users" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="renters" baseColumnNames="property_id"
+                                 referencedTableName="properties" referencedColumnNames="id"
+                                 constraintName="fk_renters_on_properties" onDelete="CASCADE"/>
+
+        <createIndex tableName="renters" indexName="idx_renters_user"><column name="user_id"/></createIndex>
+        <createIndex tableName="renters" indexName="idx_renters_property"><column name="property_id"/></createIndex>
+    </changeSet>
+
+    <!-- =====================================================================================
+         TABLE: renter_payments
+         ===================================================================================== -->
+    <changeSet id="001-3-create-renter_payments" author="rohit">
+        <createTable tableName="renter_payments">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="pk_renter_payments"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="renter_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="firestore_key" type="varchar(255)">
+                <constraints unique="true" nullable="false" uniqueConstraintName="uq_renter_payments_firestore_key"/>
+            </column>
+
+            <!-- Core Payment Details -->
+            <column name="house_rent" type="decimal(19, 2)" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="parking_rent" type="decimal(19, 2)" defaultValueNumeric="0"/>
+            <column name="net_demand" type="decimal(19, 2)" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="amount_paid" type="decimal(19, 2)"><constraints nullable="false"/></column>
+            <column name="currency_symbol" type="varchar(10)" defaultValue="₹"/>
+            <column name="note" type="text"/>
+
+            <!-- Extras Array -->
+            <column name="extras" type="jsonb"/>
+
+            <!-- Electricity Bill Info -->
+            <column name="electricity_bill_included" type="boolean" defaultValueBoolean="false"/>
+            <column name="elec_current_reading" type="decimal(19, 2)"/>
+            <column name="elec_previous_reading" type="decimal(19, 2)"/>
+            <column name="elec_diff_reading" type="decimal(19, 2)"/>
+            <column name="elec_rate" type="decimal(19, 2)"/>
+            <column name="elec_total_bill" type="decimal(19, 2)"/>
+
+            <!-- Bill Period Info -->
+            <column name="bill_period_type" type="varchar(50)"/>
+            <column name="bill_year" type="int"/>
+
+            <!-- Month Type -->
+            <column name="from_month" type="int"/>
+            <column name="from_year" type="int"/>
+            <column name="to_month" type="int"/>
+            <column name="to_year" type="int"/>
+            <column name="number_of_months" type="int"/>
+
+            <!-- Date Type -->
+            <column name="from_date" type="timestamp"/>
+            <column name="to_date" type="timestamp"/>
+            <column name="number_of_days" type="int"/>
+
+            <!-- Sync & Audit -->
+            <column name="synced" type="boolean" defaultValueBoolean="true"/>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint baseTableName="renter_payments" baseColumnNames="renter_id"
+                                 referencedTableName="renters" referencedColumnNames="id"
+                                 constraintName="fk_renter_payments_on_renters" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="renter_payments" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_renter_payments_on_users" onDelete="CASCADE"/>
+
+        <createIndex tableName="renter_payments" indexName="idx_renter_payments_renter"><column name="renter_id"/></createIndex>
+        <createIndex tableName="renter_payments" indexName="idx_renter_payments_user"><column name="user_id"/></createIndex>
+    </changeSet>
+
+    <changeSet id="001-4-add-previous-due-to-payments" author="rohit">
+        <addColumn tableName="renter_payments">
+            <column name="previous_due_or_advance" type="decimal(19, 2)" defaultValueNumeric="0"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

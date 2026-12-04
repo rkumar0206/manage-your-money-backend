@@ -17,6 +17,8 @@ import java.security.InvalidParameterException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.security.access.AccessDeniedException;
+import jakarta.persistence.EntityNotFoundException;
 
 @Slf4j
 @RestControllerAdvice
@@ -137,6 +139,60 @@ public class GlobalExceptionHandler {
                         HttpStatus.BAD_REQUEST.value(),
                         Instant.now()
                 ));
+    }
+
+    /**
+     * Handles cases where an entity (User, Property, Renter, etc.) is not found in the database.
+     * Used heavily in the Renter/Property services when looking up IDs.
+     */
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleEntityNotFoundException(EntityNotFoundException e) {
+        logException(e);
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                e.getMessage() != null ? e.getMessage() : "The requested resource was not found.",
+                e.getMessage(),
+                HttpStatus.NOT_FOUND.value(),
+                Instant.now()
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * Handles cases where a user tries to access a Property/Renter that belongs to someone else.
+     * Spring Security throws this by default.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDeniedException(AccessDeniedException e) {
+        logException(e);
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Access denied. You do not have permission to access this resource.",
+                e.getMessage(),
+                HttpStatus.FORBIDDEN.value(),
+                Instant.now()
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * Handles bad input parameters, such as duplicate property names or occupied room numbers.
+     * We throw this manually in our service implementations.
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException e) {
+        logException(e);
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                e.getMessage(),
+                e.getMessage(),
+                HttpStatus.BAD_REQUEST.value(),
+                Instant.now()
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(Exception.class)
