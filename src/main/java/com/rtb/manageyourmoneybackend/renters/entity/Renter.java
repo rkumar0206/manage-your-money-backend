@@ -7,7 +7,6 @@ import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -80,7 +79,7 @@ public class Renter {
     @Column(nullable = false)
     private Instant modified;
 
-    @PrePersist
+    //@PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
         if (this.created == null) this.created = now;

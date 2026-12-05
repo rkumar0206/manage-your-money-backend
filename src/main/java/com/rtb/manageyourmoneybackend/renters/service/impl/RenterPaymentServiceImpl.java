@@ -355,7 +355,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
             }
             firestoreService.save(
                     RenterAdapters.renterPaymentToRenterPaymentItem(
-                            renter, payment, uid
+                            renter.getFirestoreKey(), payment, uid
                     ),
                     update
             );

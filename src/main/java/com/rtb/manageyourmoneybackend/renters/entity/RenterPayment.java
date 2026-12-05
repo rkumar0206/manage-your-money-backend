@@ -115,7 +115,7 @@ public class RenterPayment {
     @Column(nullable = false)
     private Instant modified;
 
-    @PrePersist
+    //@PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
         if (this.created == null) this.created = now;

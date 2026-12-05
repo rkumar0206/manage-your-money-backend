@@ -79,19 +79,19 @@ public class EmailService {
     /* ==========================================
      * 3. DATA EXPORT WITH ATTACHMENT
      * ========================================== */
-    public void sendExportEmail(String to, File attachment) {
+    public void sendExportEmail(String to, String contentDescription, File attachment) {
         String subject = "Your Data Export is Ready";
 
         String htmlBody = """
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
                     <h2 style="color: #2c3e50; text-align: center;">Your Data Backup</h2>
                     <p style="font-size: 16px; color: #333;">Hello,</p>
-                    <p style="font-size: 16px; color: #333;">Your data export has been completed. The compressed file containing your categories and expenses is attached to this email.</p>
+                    <p style="font-size: 16px; color: #333;">Your data export has been completed. The compressed file containing your %s is attached to this email.</p>
                     <p style="font-size: 14px; color: #7f8c8d;">You can keep this file safe to restore or import your data back into the system later.</p>
                     <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
                     <p style="font-size: 12px; color: #95a5a6; text-align: center;">If you did not request this export, please secure your account immediately.</p>
                 </div>
-                """;
+                """.formatted(contentDescription);
 
         try {
             MimeMessage message = mailSender.createMimeMessage();

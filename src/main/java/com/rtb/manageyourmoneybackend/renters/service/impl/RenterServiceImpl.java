@@ -4,7 +4,6 @@ import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceExceptio
 import com.rtb.manageyourmoneybackend.common.model.SimpleMessageResponse;
 import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
-import com.rtb.manageyourmoneybackend.firebase.models.renter.PropertyItem;
 import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterItem;
 import com.rtb.manageyourmoneybackend.firebase.models.renter.RenterPaymentItem;
 import com.rtb.manageyourmoneybackend.firebase.sevice.FirestoreService;
@@ -115,7 +114,7 @@ public class RenterServiceImpl implements RenterService {
             CommonAppUtil.validateIdField(propertyId, "propertyId");
             renters = renterRepository.findRentersForProperty(propertyId, userId);
         } else {
-            renters = renterRepository.findAllByUserIdOrderByCreatedDesc(userId);
+            renters = renterRepository.findAllByUserIdOrderByModifiedDesc(userId);
         }
 
         return renters.stream()
