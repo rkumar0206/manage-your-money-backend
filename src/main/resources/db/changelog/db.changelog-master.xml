@@ -16,4 +16,5 @@
     <include file="db/changelog/changes/category/03-add-key-column.xml"/>
     <include file="db/changelog/changes/expense/03-add-key-column.xml"/>
     <include file="db/changelog/changes/split-expense/001-create-splitwise-tables.xml"/>
+    <include file="db/changelog/changes/001-intital-renters-table/001-intital-renters-tables.xml"/>
 </databaseChangeLog>

@@ -5,6 +5,7 @@ import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.exception.ResourceNotFoundException;
 import com.rtb.manageyourmoneybackend.common.model.PageResponse;
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
 import com.rtb.manageyourmoneybackend.expense.dto.CategoryExpenseSummary;
 import com.rtb.manageyourmoneybackend.expense.repository.ExpenseRepository;
@@ -60,7 +61,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     private final ExpenseRepository expenseRepository;
     private final CacheEvictionService cacheEvictionService;
     private final FirestoreService firestoreService;
-    private final UserService userService;
+    private final HelperServiceImpl helperService;
 
     private static final String[] CATEGORY_USER_CACHES = {
             CacheNameConstants.EXPENSE_CATEGORY_BY_ID,
@@ -103,8 +104,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
 
         try {
             ExpenseCategory saved = expenseCategoryRepository.save(entity);
-
-            uploadToFirestore(userId, saved, false);
+            uploadToFirestore(saved, userId,false);
             ExpenseCategoryResponseDTO responseDto = expenseCategoryMapper.toResponseDto(saved);
             responseDto.setTotalExpenseAmount(BigDecimal.valueOf(0.0));
             evictUserCaches(userId);
@@ -120,6 +120,21 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
                         return new ExpenseCategoryCreateResult(responseDto, false);
                     })
                     .orElseThrow(() -> ex);
+        }
+    }
+
+    private void uploadToFirestore(ExpenseCategory category, Long userId, boolean update) {
+
+        try {
+            String uid = helperService.getUid(userId);
+            if (!StringUtils.hasText(uid)) {
+                return;
+            }
+            firestoreService.save(ExpenseCategoryAdapter.toCategoryItem(uid, category), update);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to upload to firestore", e);
+            category.setSynced(false);
+            expenseCategoryRepository.save(category);
         }
     }
 
@@ -208,8 +223,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
         entity.setModified(Instant.now());
 
         ExpenseCategory saved = expenseCategoryRepository.save(entity);
-
-        uploadToFirestore(userId, saved, true);
+        uploadToFirestore(saved, userId, true);
 
         ExpenseCategoryResponseDTO responseDto = expenseCategoryMapper.toResponseDto(saved);
         responseDto.setTotalExpenseAmount(expenseRepository.sumAmountByUserIdAndCategoryId(userId, responseDto.getId()));
@@ -231,26 +245,6 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
         expenseCategoryRepository.deleteById(id);
         deleteFromFirestore(byIdAndUserId.get().getKey());
         evictUserCaches(userId);
-    }
-
-    private void uploadToFirestore(Long userId, ExpenseCategory expenseCategory, boolean update) {
-
-        // save to firestore
-        try {
-            String email = userService.getCurrentUserDetails(userId).getEmail();
-
-            String uid = email.equalsIgnoreCase("rkumar0206mnirks@gmail.com")
-                    ? "IgkfuqhwpZh2CIXjdqZKxzxbe4j1"
-                    : firestoreService.getUid(email);
-
-            if (!StringUtils.hasText(uid)) {
-                return;
-            }
-
-            firestoreService.save(ExpenseCategoryAdapter.toCategoryItem(uid, expenseCategory), update);
-        } catch (ExecutionException | InterruptedException e) {
-            log.error("Unable to upload to firestore", e);
-        }
     }
 
     private void deleteFromFirestore(String key) {

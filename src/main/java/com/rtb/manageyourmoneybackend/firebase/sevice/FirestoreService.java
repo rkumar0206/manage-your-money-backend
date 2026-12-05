@@ -89,6 +89,27 @@ public class FirestoreService {
         firestore.collection(FirestoreMapper.getCollection(type)).document(id).delete().get();
     }
 
+    @Async
+    public void deleteBatch(Class<?> type, List<String> ids) throws ExecutionException, InterruptedException {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+
+        CollectionReference collection = firestore.collection(FirestoreMapper.getCollection(type));
+        final int BATCH_LIMIT = 500; // Firestore hard limit per WriteBatch
+
+        for (int i = 0; i < ids.size(); i += BATCH_LIMIT) {
+            List<String> chunk = ids.subList(i, Math.min(i + BATCH_LIMIT, ids.size()));
+            WriteBatch batch = firestore.batch();
+
+            for (String id : chunk) {
+                batch.delete(collection.document(id));
+            }
+
+            batch.commit().get();
+        }
+    }
+
     public <T> List<T> findAllByUid(Class<T> type, String uid) throws ExecutionException, InterruptedException {
 
         String collection = FirestoreMapper.getCollection(type);

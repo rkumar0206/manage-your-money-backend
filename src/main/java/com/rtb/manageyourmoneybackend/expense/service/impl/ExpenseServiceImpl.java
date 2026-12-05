@@ -4,6 +4,7 @@ import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
 import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.ResourceNotFoundException;
 import com.rtb.manageyourmoneybackend.common.model.PageResponse;
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.expense.adapter.ExpenseAdapter;
 import com.rtb.manageyourmoneybackend.expense.dto.*;
 import com.rtb.manageyourmoneybackend.expense.entity.Expense;
@@ -60,6 +61,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final ExpenseCacheDelegate expenseCacheDelegate;
     private final UserService userService;
     private final FirestoreService firestoreService;
+    private final HelperServiceImpl helperService;
 
     private static final String[] EXPENSE_USER_CACHES = {
             CacheNameConstants.EXPENSE_BY_ID,
@@ -92,7 +94,7 @@ public class ExpenseServiceImpl implements ExpenseService {
         category.setModified(Instant.now());
         Expense saved = expenseRepository.save(expense);
 
-        uploadToFirestore(userId, saved, false);
+        uploadToFirestore(saved, userId, false);
 
         expenseCategoryRepository.saveAndFlush(category);
         evictUserCaches(userId);
@@ -151,7 +153,7 @@ public class ExpenseServiceImpl implements ExpenseService {
 
         // 1. Resolve UID based on email
         String email = userService.getCurrentUserDetails(userId).getEmail();
-        String uid = "rkumar0206mnirks@gmail.com".equalsIgnoreCase(email)
+        String uid = ("rkumar0206mnirks@gmail.com".equalsIgnoreCase(email) || "rohit.kumar.mnirks".equalsIgnoreCase(email))
                 ? "IgkfuqhwpZh2CIXjdqZKxzxbe4j1"
                 : firestoreService.getUid(email);
 
@@ -565,9 +567,8 @@ public class ExpenseServiceImpl implements ExpenseService {
         expense.setCategoryKey(category.getKey());
         category.setModified(Instant.now());
 
-        Expense updated = expenseRepository.save(expense);
-        uploadToFirestore(userId, updated, true);
-
+        Expense updated = expenseRepository.saveAndFlush(expense);
+        uploadToFirestore(updated, userId, true);
         evictUserCaches(userId);
         return expenseMapper.toResponseDto(updated);
     }
@@ -586,28 +587,6 @@ public class ExpenseServiceImpl implements ExpenseService {
         expenseRepository.deleteById(id);
         deleteFromFirestore(byIdAndUserId.get().getKey());
         evictUserCaches(userId);
-    }
-
-    private void uploadToFirestore(Long userId, Expense expense, boolean update) {
-
-        // save to firestore
-        try {
-            String email = userService.getCurrentUserDetails(userId).getEmail();
-
-            String uid = email.equalsIgnoreCase("rkumar0206mnirks@gmail.com")
-                    ? "IgkfuqhwpZh2CIXjdqZKxzxbe4j1"
-                    : firestoreService.getUid(email);
-
-            if (!StringUtils.hasText(uid)) {
-                return;
-            }
-
-            firestoreService.save(ExpenseAdapter.toExpenseItem(
-                    uid, expense, firestoreService.getPaymentMethods(uid)
-            ), update);
-        } catch (ExecutionException | InterruptedException e) {
-            log.error("Unable to upload to firestore", e);
-        }
     }
 
     private void deleteFromFirestore(String key) {
@@ -638,5 +617,26 @@ public class ExpenseServiceImpl implements ExpenseService {
         } catch (Exception ex) {
             log.warn("Cache eviction failed for userId={}: {}", userId, ex.getMessage());
         }
+    }
+
+    private void uploadToFirestore(Expense expense, Long userId, boolean update) {
+
+        String uid = helperService.getUid(userId);
+
+        if (!StringUtils.hasText(uid)) {
+            return;
+        }
+
+        try {
+            ExpenseItem expenseItem = ExpenseAdapter.toExpenseItem(
+                    uid, expense, firestoreService.getPaymentMethods(uid)
+            );
+            firestoreService.save(expenseItem, update);
+        } catch (ExecutionException | InterruptedException e) {
+            log.error("Unable to upload to firestore", e);
+            expense.setSynced(false);
+            expenseRepository.save(expense);
+        }
+
     }
 }
