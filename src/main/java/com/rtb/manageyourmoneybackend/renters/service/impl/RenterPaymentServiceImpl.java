@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.renters.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
@@ -20,6 +22,7 @@ import com.rtb.manageyourmoneybackend.renters.service.RenterPaymentService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +41,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class RenterPaymentServiceImpl implements RenterPaymentService {
 
     private final RenterPaymentRepository paymentRepository;
@@ -45,6 +49,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
     private final RenterPaymentMapper paymentMapper;
     private final FirestoreService firestoreService;
     private final HelperServiceImpl helperService;
+    private final CacheEvictionService cacheEvictionService;
 
     @Override
     @Transactional
@@ -74,11 +79,11 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         uploadToFirestore(payment, renter, userId, false);
 
         log.info("Payment created for renter {} by user {}", renter.getId(), userId);
+        evictUserCaches(userId);
         return mapToResponseWithDue(payment);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public RenterPaymentResponse generateBill(Long userId, RenterPaymentRequest req, String mode) {
 
         CommonAppUtil.validateIdField(userId, "userId");
@@ -131,6 +136,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         payment = paymentRepository.save(payment);
         uploadToFirestore(payment, payment.getRenter(), userId, true);
 
+        evictUserCaches(userId);
         return mapToResponseWithDue(payment);
     }
 
@@ -145,11 +151,12 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
 
         deleteFromFirestore(payment.getFirestoreKey(), userId);
         paymentRepository.delete(payment);
+        evictUserCaches(userId);
         log.info("Payment {} deleted by user {}", paymentId, userId);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RENTER_PAYMENT_LIST, key = "#userId + ':' + #renterId")
     public List<RenterPaymentResponse> getPaymentsForRenter(Long userId, Long renterId) {
         return paymentRepository.findByRenterIdOrderByCreatedDesc(renterId).stream()
                 .map(this::mapToResponseWithDue)
@@ -157,6 +164,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
     }
 
     @Override
+    @Cacheable(cacheNames = CacheNameConstants.RENTER_PAYMENT_ID, key = "#userId + ':' + #paymentId")
     public RenterPaymentResponse getPaymentById(Long userId, Long paymentId) {
 
         RenterPayment payment = paymentRepository.findByIdAndUserId(paymentId, userId)
@@ -167,7 +175,6 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
 
 
     @Override
-    @Transactional(readOnly = true)
     public RenterPaymentPrefillResponse getPrefillData(Long userId, Long renterId) {
 
         CommonAppUtil.validateIdField(userId, "userId");
@@ -440,5 +447,20 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
 
     private BigDecimal getDueOrAdvanceAmount(RenterPayment payment) {
         return payment.getAmountPaid().subtract(payment.getNetDemand());
+    }
+
+    private void evictUserCaches(Long userId) {
+        try {
+            cacheEvictionService.evictByUser(userId,
+                    CacheNameConstants.RENTERS_LIST,
+                    CacheNameConstants.RENTERS_BY_ID,
+                    CacheNameConstants.PROPERTIES_LIST,
+                    CacheNameConstants.PROPERTIES_BY_ID,
+                    CacheNameConstants.RENTER_PAYMENT_LIST,
+                    CacheNameConstants.RENTER_PAYMENT_ID
+            );
+        } catch (Exception ex) {
+            log.warn("Cache eviction failed for userId={}: {}", userId, ex.getMessage());
+        }
     }
 }

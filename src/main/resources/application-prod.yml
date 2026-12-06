@@ -105,6 +105,12 @@ app:
       expenseDistinctSpentOn: 1h
       paymentMethodsFiresStore: 24h
       uid: 40h
+      propertiesList: 15m
+      propertiesById: 1h
+      rentersList: 15m
+      renterById: 1h
+      renterPaymentList: 30m
+      renterPaymentId: 30m
   security:
     max-active-sessions: ${MAX_ACTIVE_SESSIONS:5}
 

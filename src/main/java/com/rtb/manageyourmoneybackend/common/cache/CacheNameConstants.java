@@ -26,6 +26,14 @@ public final class CacheNameConstants {
     // Firebase UID
     public static final String UID = "uid";
 
+    // Renters
+    public static final String PROPERTIES_LIST = "propertiesList";
+    public static final String PROPERTIES_BY_ID = "propertiesById";
+    public static final String RENTERS_LIST = "rentersList";
+    public static final String RENTERS_BY_ID = "renterById";
+    public static final String RENTER_PAYMENT_LIST = "renterPaymentList";
+    public static final String RENTER_PAYMENT_ID = "renterPaymentId";
+
     /** Used to validate YAML config at startup. Keep in sync with the fields above. */
     public static final Set<String> ALL = Set.of(
             USER,
@@ -38,6 +46,12 @@ public final class CacheNameConstants {
             EXPENSE_DISTINCT_SPENT_ON,
             PAYMENT_METHODS_FIRESTORE,
             UNSPLASH_SEARCH_RESULT,
-            UID
+            UID,
+            PROPERTIES_LIST,
+            PROPERTIES_BY_ID,
+            RENTERS_LIST,
+            RENTERS_BY_ID,
+            RENTER_PAYMENT_LIST,
+            RENTER_PAYMENT_ID
     );
 }
