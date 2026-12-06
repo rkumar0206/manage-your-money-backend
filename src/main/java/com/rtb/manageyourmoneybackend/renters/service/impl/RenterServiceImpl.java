@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.renters.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.model.SimpleMessageResponse;
 import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
@@ -24,6 +26,7 @@ import com.rtb.manageyourmoneybackend.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +52,7 @@ public class RenterServiceImpl implements RenterService {
     private final RenterPaymentRepository paymentRepository;
     private final FirestoreService firestoreService;
     private final HelperServiceImpl helperService;
+    private final CacheEvictionService cacheEvictionService;
 
     @Override
     @Transactional
@@ -94,6 +98,7 @@ public class RenterServiceImpl implements RenterService {
 
         log.info("Renter {} created in property {}", renter.getId(), property.getId());
 
+        evictUserCaches(userId);
         return renterMapper.toResponse(renter);
     }
 
@@ -105,6 +110,7 @@ public class RenterServiceImpl implements RenterService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RENTERS_LIST, key = "#userId + ':' + #propertyId")
     public List<RenterResponse> getAllRenters(Long userId, Long propertyId) {
 
         CommonAppUtil.validateIdField(userId, "userId");
@@ -143,6 +149,7 @@ public class RenterServiceImpl implements RenterService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RENTERS_BY_ID, key = "#userId + ':' + #renterId")
     public RenterResponse getRenterById(Long userId, Long renterId) {
         CommonAppUtil.validateIdField(userId, "userId");
         CommonAppUtil.validateIdField(renterId, "renterId");
@@ -169,6 +176,7 @@ public class RenterServiceImpl implements RenterService {
         renter = renterRepository.save(renter);
         uploadToFirestore(renter, renter.getProperty(), userId, true);
 
+        evictUserCaches(userId);
         return renterMapper.toResponse(renter);
     }
 
@@ -183,6 +191,7 @@ public class RenterServiceImpl implements RenterService {
         deletePaymentsFromFirestore(renterId, userId);
         deleteFromFirestore(renter.getFirestoreKey(), userId);
         renterRepository.delete(renter);
+        evictUserCaches(userId);
         log.info("Renter {} deleted by user {}", renterId, userId);
     }
 
@@ -265,6 +274,19 @@ public class RenterServiceImpl implements RenterService {
             firestoreService.delete(RenterItem.class, key);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete item from firestore", e);
+        }
+    }
+
+    private void evictUserCaches(Long userId) {
+        try {
+            cacheEvictionService.evictByUser(userId,
+                    CacheNameConstants.RENTERS_LIST,
+                    CacheNameConstants.RENTERS_BY_ID,
+                    CacheNameConstants.PROPERTIES_LIST,
+                    CacheNameConstants.PROPERTIES_BY_ID
+            );
+        } catch (Exception ex) {
+            log.warn("Cache eviction failed for userId={}: {}", userId, ex.getMessage());
         }
     }
 }

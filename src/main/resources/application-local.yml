@@ -103,8 +103,14 @@ app:
       expensePaymentMethods: 1h
       unsplashSearchResult: 10h
       expenseDistinctSpentOn: 30m
-      uid: 30m
       paymentMethodsFiresStore: 30m
+      uid: 30m
+      propertiesList: 30m
+      propertiesById: 30m
+      rentersList: 30m
+      renterById: 30m
+      renterPaymentList: 30m
+      renterPaymentId: 30m
   security:
     max-active-sessions: ${MAX_ACTIVE_SESSIONS:5}
 

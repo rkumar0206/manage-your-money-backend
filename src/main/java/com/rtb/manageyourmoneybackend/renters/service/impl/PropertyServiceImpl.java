@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.renters.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.expense.filter.DateRangePreset;
 import com.rtb.manageyourmoneybackend.firebase.models.renter.PropertyItem;
@@ -20,6 +22,7 @@ import com.rtb.manageyourmoneybackend.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +47,7 @@ public class PropertyServiceImpl implements PropertyService {
     private final RenterRepository renterRepository;
     private final HelperServiceImpl helperService;
     private final FirestoreService firestoreService;
+    private final CacheEvictionService cacheEvictionService;
 
     @Override
     @Transactional
@@ -75,12 +79,14 @@ public class PropertyServiceImpl implements PropertyService {
 
 
         log.info("Property '{}' created by user {}", property.getId(), userId);
+        evictUserCaches(userId);
         return mapToResponse(property);
     }
 
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.PROPERTIES_LIST, key = "#userId + ':' + #dateRange")
     public List<PropertyResponse> getAllProperties(Long userId, DateRangePreset dateRange) {
         List<Property> properties = propertyRepository.findAllByUserIdOrderByCreatedDesc(userId);
 
@@ -100,6 +106,8 @@ public class PropertyServiceImpl implements PropertyService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.PROPERTIES_LIST,
+            key = "#userId + ':' + #propertyId +':' + #dateRange")
     public PropertyResponse getPropertyById(Long userId, Long propertyId, DateRangePreset dateRange) {
         Property property = getPropertyOrThrow(userId, propertyId);
         PropertyResponse propertyResponse = mapToResponse(property);
@@ -152,9 +160,10 @@ public class PropertyServiceImpl implements PropertyService {
         if (StringUtils.hasText(uid)) {
             uploadToFirestore(
                     RenterAdapters.propertyToPropertyItem(property, uid),
-                    false
+                    true
             );
         }
+        evictUserCaches(userId);
         return mapToResponse(property);
     }
 
@@ -170,6 +179,7 @@ public class PropertyServiceImpl implements PropertyService {
         // deleting a property will automatically delete all its renters and payments.
         propertyRepository.delete(property);
 
+        evictUserCaches(userId);
         log.info("Property {} deleted by user {}", propertyId, userId);
     }
 
@@ -237,6 +247,14 @@ public class PropertyServiceImpl implements PropertyService {
             firestoreService.delete(PropertyItem.class, key);
         } catch (ExecutionException | InterruptedException e) {
             log.error("Unable to delete item from firestore", e);
+        }
+    }
+
+    private void evictUserCaches(Long userId) {
+        try {
+            cacheEvictionService.evictByUser(userId, CacheNameConstants.PROPERTIES_LIST, CacheNameConstants.PROPERTIES_BY_ID);
+        } catch (Exception ex) {
+            log.warn("Cache eviction failed for userId={}: {}", userId, ex.getMessage());
         }
     }
 }
