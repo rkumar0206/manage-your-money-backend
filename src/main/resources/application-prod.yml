@@ -131,3 +131,6 @@ jwt:
 
 firebase:
   credentials-path: ${FIREBASE_CREDENTIALS_PATH}
+  updateToFirestoreEnabled: ${UPDATE_TO_FIRESTORE:true}
+
+addUid: true

@@ -9,6 +9,7 @@ import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.firebase.models.PaymentMethodItem;
 import com.rtb.manageyourmoneybackend.firebase.util.FirestoreMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,9 @@ import java.util.concurrent.ExecutionException;
 public class FirestoreService {
 
     private final Firestore firestore;
+
+    @Value("${firebase.updateToFirestoreEnabled}")
+    private boolean updateToFirestoreEnabled;
 
     public FirestoreService(Firestore firestore) {
         this.firestore = firestore;
@@ -54,6 +58,12 @@ public class FirestoreService {
     /** merge = true updates only the model's fields and keeps others untouched. */
     @Async
     public void save(Object model, boolean merge) throws ExecutionException, InterruptedException {
+
+        if (!updateToFirestoreEnabled) {
+            log.info("Firestore is not enabled");
+            return;
+        }
+
         String collection = FirestoreMapper.getCollection(model.getClass());
         String id = FirestoreMapper.getId(model);
         save(collection, id, FirestoreMapper.toMap(model), merge);
@@ -86,7 +96,10 @@ public class FirestoreService {
 
     @Async
     public void delete(Class<?> type, String id) throws ExecutionException, InterruptedException {
-        firestore.collection(FirestoreMapper.getCollection(type)).document(id).delete().get();
+        String collection = FirestoreMapper.getCollection(type);
+        firestore.collection(collection).document(id).delete().get();
+
+        log.info("Deleted {}/{}", collection, id);
     }
 
     @Async
@@ -95,7 +108,8 @@ public class FirestoreService {
             return;
         }
 
-        CollectionReference collection = firestore.collection(FirestoreMapper.getCollection(type));
+        String collection = FirestoreMapper.getCollection(type);
+        CollectionReference collectionRef = firestore.collection(collection);
         final int BATCH_LIMIT = 500; // Firestore hard limit per WriteBatch
 
         for (int i = 0; i < ids.size(); i += BATCH_LIMIT) {
@@ -103,7 +117,8 @@ public class FirestoreService {
             WriteBatch batch = firestore.batch();
 
             for (String id : chunk) {
-                batch.delete(collection.document(id));
+                batch.delete(collectionRef.document(id));
+                log.info("Deleted id in batch: {}/{}", collection, id);
             }
 
             batch.commit().get();

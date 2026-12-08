@@ -166,3 +166,4 @@ ingress:
 
 firebase:
   existingSecret: firebase-credentials
+  updateToFirestoreEnabled: true

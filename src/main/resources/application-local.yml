@@ -134,3 +134,6 @@ jwt:
 
 firebase:
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:/Users/rohitkumar/Documents/manageyourrenters-7d1bb66484d6.json}
+  updateToFirestoreEnabled: true
+
+addUid: false

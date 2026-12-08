@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.user.service;
 
+import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
+import com.rtb.manageyourmoneybackend.common.util.CommonAppUtil;
 import com.rtb.manageyourmoneybackend.user.dto.AppSignUpRequest;
 import com.rtb.manageyourmoneybackend.user.enums.Roles;
 import com.rtb.manageyourmoneybackend.user.model.UserEntity;
@@ -8,6 +10,7 @@ import com.rtb.manageyourmoneybackend.user.util.Utils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +22,7 @@ public class AppRegistrationHandler {
 
     private final UserRepository userRepository;
     private final EmailService emailService;
+    private final HelperServiceImpl helperService;
 
     @Transactional
     public Object handleUserSignUp(AppSignUpRequest request, String encodedPassword) {
@@ -32,9 +36,9 @@ public class AppRegistrationHandler {
 
         // 2. Build and persist the new learner identity
         UserEntity user = UserEntity.builder()
-                .username(request.username())
-                .email(request.email())
-                .fullName(request.fullName())
+                .username(request.username().trim())
+                .email(request.email().trim())
+                .fullName(request.fullName().trim())
                 .password(encodedPassword)
                 .roles(Set.of(Roles.REGULAR_USER.getValue()))
                 .enabled(false)
@@ -42,6 +46,14 @@ public class AppRegistrationHandler {
 
         String token = UUID.randomUUID().toString();
         user.setVerificationToken(token);
+
+        String uid = helperService.getUid(user.getEmail());
+
+        if (!StringUtils.hasText(uid)) {
+            user.setUid(CommonAppUtil.generateUid());
+        } else {
+            user.setUid(uid);
+        }
 
         userRepository.save(user);
 

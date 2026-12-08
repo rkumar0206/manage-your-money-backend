@@ -28,3 +28,5 @@ data:
 
   REDIS_HOST: {{ .Values.redis.service.name | quote}}
   REDIS_PORT: {{ .Values.redis.containerPort | quote }}
+
+  UPDATE_TO_FIRESTORE: {{ .Values.firebase.updateToFirestoreEnabled | quote}}

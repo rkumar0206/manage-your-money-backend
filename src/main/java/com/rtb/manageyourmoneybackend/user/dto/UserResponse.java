@@ -15,4 +15,5 @@ public class UserResponse {
     private boolean enabled;
     private Set<String> roles;
     private String fullName;
+    private String uid;
 }

@@ -44,7 +44,7 @@ public class UserServiceImpl implements UserDetailsService, UserService {
     )
     public UserResponse getCurrentUserDetails(Long id) {
         return userRepository.findById(id)
-                .map(u -> new UserResponse(u.getUsername(), u.getEmail(), u.isEnabled(), new HashSet<>(u.getRoles()), u.getFullName()))
+                .map(u -> new UserResponse(u.getUsername(), u.getEmail(), u.isEnabled(), new HashSet<>(u.getRoles()), u.getFullName(), u.getUid()))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with identifier: " + id));
     }
 
@@ -65,7 +65,7 @@ public class UserServiceImpl implements UserDetailsService, UserService {
             userEntity.setRoles(editRoleRequestDTO.getRoles().stream().map(Roles::getValue).collect(Collectors.toSet()));
             userRepository.saveAndFlush(userEntity);
 
-            return new UserResponse(userEntity.getUsername(), userEntity.getEmail(), userEntity.isEnabled(), userEntity.getRoles(), userEntity.getFullName());
+            return new UserResponse(userEntity.getUsername(), userEntity.getEmail(), userEntity.isEnabled(), userEntity.getRoles(), userEntity.getFullName(), userEntity.getUid());
         }
 
         throw new UsernameNotFoundException("User not found with identifier: " + editRoleRequestDTO.getEmail());

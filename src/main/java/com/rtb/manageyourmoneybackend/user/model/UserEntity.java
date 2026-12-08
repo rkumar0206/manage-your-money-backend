@@ -24,6 +24,9 @@ public class UserEntity {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
+    @Column(nullable = false, unique = true, length = 50)
+    private String uid;
+
     @Column(name = "full_name", length = 100)
     private String fullName;
 

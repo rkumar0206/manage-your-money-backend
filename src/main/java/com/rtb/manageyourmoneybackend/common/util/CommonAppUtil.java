@@ -17,6 +17,7 @@ public class CommonAppUtil {
     private static final String DIGITS = "0123456789";
     private static final String SPECIAL_CHARACTERS = "!@#$%^&*()-_=+[]{}|;:,.<>?/";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int FIREBASE_AUTH_UID_LENGTH = 21;
 
     /**
      * JPQL's avg(...) return type isn't guaranteed to be BigDecimal across every
@@ -73,6 +74,22 @@ public class CommonAppUtil {
         }
 
         return result.toString();
+    }
+
+    public static String generateUid() {
+        if (FIREBASE_AUTH_UID_LENGTH <= 0) {
+            throw new IllegalArgumentException("UID length must be greater than 0");
+        }
+
+        String ALPHABET = LETTERS + DIGITS + "_";
+
+        StringBuilder sb = new StringBuilder(FIREBASE_AUTH_UID_LENGTH);
+        sb.append("rksdev_");
+        for (int i = 0; i < FIREBASE_AUTH_UID_LENGTH; i++) {
+            int index = RANDOM.nextInt(ALPHABET.length());
+            sb.append(ALPHABET.charAt(index));
+        }
+        return sb.toString();
     }
 
     /**

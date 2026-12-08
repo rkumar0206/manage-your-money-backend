@@ -73,6 +73,8 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
 
         payment.setFirestoreKey(UUID.randomUUID().toString());
 
+        renter.setModified(Instant.now());
+
         payment = paymentRepository.save(payment);
         renterRepository.save(renter);
 
@@ -132,6 +134,8 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
         payment.setElecDiffReading(math.elecDiffReading());
         payment.setElecTotalBill(math.elecTotalBill());
         payment.setModified(Instant.now());
+
+        payment.getRenter().setModified(Instant.now());
 
         payment = paymentRepository.save(payment);
         uploadToFirestore(payment, payment.getRenter(), userId, true);
