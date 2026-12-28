@@ -13,6 +13,7 @@ public interface RenterPaymentMapper {
     @Mapping(source = "renter.id", target = "renterId")
     @Mapping(source = "renter.name", target = "renterName")
     @Mapping(source = "renter.roomNumber", target = "roomNumber")
+    @Mapping(target = "currentDueOrAdvance", ignore = true)
     RenterPaymentResponse toResponse(RenterPayment payment);
 
     @Mapping(target = "id", ignore = true)
@@ -25,5 +26,8 @@ public interface RenterPaymentMapper {
     @Mapping(target = "netDemand", ignore = true)
     @Mapping(target = "elecDiffReading", ignore = true)
     @Mapping(target = "elecTotalBill", ignore = true)
+    @Mapping(target = "numberOfMonths",  ignore = true)
+    @Mapping(target = "numberOfDays", ignore = true)
+    @Mapping(target = "previousDueOrAdvance", ignore = true)
     void updateEntityFromRequest(RenterPaymentRequest request, @MappingTarget RenterPayment payment);
 }

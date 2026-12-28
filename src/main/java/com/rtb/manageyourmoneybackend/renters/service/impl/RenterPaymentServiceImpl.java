@@ -407,6 +407,19 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
      * Builds the entity from the request and calculated math (used in createPayment).
      */
     private RenterPayment buildPaymentEntity(RenterPaymentRequest req, Renter renter, CalculationResult math, BigDecimal previousDue) {
+
+        Integer billYear = CommonAppUtil.getYearUtc(Instant.now());
+
+        if (req.getBillYear() != null) {
+            billYear = req.getBillYear();
+        }
+
+        if (req.getBillPeriodType().equals(BillPeriodType.BY_MONTH)) {
+            billYear = req.getFromYear();
+        } else if (req.getBillPeriodType().equals(BillPeriodType.BY_DATE)) {
+            billYear = CommonAppUtil.getYearUtc(req.getFromDate());
+        }
+
         return RenterPayment.builder()
                 .user(renter.getUser())
                 .renter(renter)
@@ -415,7 +428,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
                 .netDemand(math.netDemand())
                 .houseRent(req.getHouseRent() != null ? req.getHouseRent() : BigDecimal.ZERO)
                 .parkingRent(req.getParkingRent() != null ? req.getParkingRent() : BigDecimal.ZERO)
-                .currencySymbol("₹")
+                .currencySymbol(req.getCurrencySymbol())
                 .note(req.getNote())
                 .previousDueOrAdvance(previousDue)
                 .extras(req.getExtras())
@@ -434,6 +447,7 @@ public class RenterPaymentServiceImpl implements RenterPaymentService {
                 .fromDate(req.getFromDate())
                 .toDate(req.getToDate())
                 .numberOfDays(CommonAppUtil.calculateDays(req.getFromDate(), req.getToDate()))
+                .billYear(billYear)
                 .created(Instant.now())
                 .modified(Instant.now())
                 .build();

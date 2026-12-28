@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 public class CommonAppUtil {
@@ -90,6 +91,17 @@ public class CommonAppUtil {
             sb.append(ALPHABET.charAt(index));
         }
         return sb.toString();
+    }
+
+    public static int getYear(Instant instant, ZoneId zoneId) {
+        if (instant == null || zoneId == null) {
+            throw new IllegalArgumentException("instant and zoneId must not be null");
+        }
+        return instant.atZone(zoneId).getYear();
+    }
+
+    public static int getYearUtc(Instant instant) {
+        return getYear(instant, ZoneOffset.UTC);
     }
 
     /**

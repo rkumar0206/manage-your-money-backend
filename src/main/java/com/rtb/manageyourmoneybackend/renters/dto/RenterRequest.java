@@ -1,6 +1,7 @@
 package com.rtb.manageyourmoneybackend.renters.dto;
 
 import com.rtb.manageyourmoneybackend.renters.entity.Renter;
+import com.rtb.manageyourmoneybackend.renters.enums.RenterStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -32,6 +33,8 @@ public class RenterRequest {
     private String occupation;
     private Integer noOfFamilyMembers;
     private String imageUrl;
+
+    private RenterStatus status;
 
     private List<Renter.RenterDocument> documents;
 }
