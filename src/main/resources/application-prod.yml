@@ -111,8 +111,23 @@ app:
       renterById: 1h
       renterPaymentList: 30m
       renterPaymentId: 30m
+      # --- recurring bills / occurrences / reminders ---
+      recurringBillById: 30m
+      recurringBillList: 10m
+      recurringBillSummary: 5m
+      recurringUpcoming: 5m
+      recurringOccurrenceById: 30m
+      recurringOccurrenceList: 10m
+      reminderActive: 1m   # due-soon state changes with time; keep short
+      reminderCount: 1m   # badge polled every 60s by the frontend
+      reminderScheduled: 5m
   security:
     max-active-sessions: ${MAX_ACTIVE_SESSIONS:5}
+  recurring-bills:
+    scheduler:
+      enabled: true
+      cron: ${RECURRING_BILL_SCHEDULER_CRON:0 5 0 * * *}
+      zone: "Asia/Kolkata"
 
 jwt:
   properties:

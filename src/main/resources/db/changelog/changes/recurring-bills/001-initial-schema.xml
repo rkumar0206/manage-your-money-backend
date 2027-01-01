@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+
+    <!-- ========================================================= -->
+    <!-- Recurring bills                                         -->
+    <!-- ========================================================= -->
+
+    <changeSet id="20261231-01-create-recurring-bills-table" author="rohit kumar">
+        <createTable tableName="recurring_bills">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="pk_recurring_bills"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(255)"/>
+            <column name="kind" type="varchar(30)" defaultValue="BILL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_type" type="varchar(20)" defaultValue="FIXED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount" type="decimal(19, 2)"/>
+            <column name="currency" type="varchar(10)" defaultValue="₹">
+                <constraints nullable="false"/>
+            </column>
+            <column name="category_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payment_methods" type="jsonb"/>
+            <column name="frequency" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="interval_count" type="integer" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="start_date" type="date">
+                <constraints nullable="false"/>
+            </column>
+            <column name="end_date" type="date"/>
+            <column name="auto_post" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reminder_days_before" type="integer" defaultValueNumeric="3">
+                <constraints nullable="false"/>
+            </column>
+            <column name="note" type="varchar(500)"/>
+            <column name="status" type="varchar(20)" defaultValue="ACTIVE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="paused_at" type="timestamp"/>
+            <column name="is_synced" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addAutoIncrement tableName="recurring_bills" columnName="id" columnDataType="bigint" startWith="1" incrementBy="1"/>
+
+        <addForeignKeyConstraint baseTableName="recurring_bills" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_recurring_bills_on_users"
+                                 onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint baseTableName="recurring_bills" baseColumnNames="category_id"
+                                 referencedTableName="expense_categories" referencedColumnNames="id"
+                                 constraintName="fk_recurring_bills_on_expense_categories"
+                                 onDelete="CASCADE"/>
+
+        <createIndex indexName="idx_recurring_bills_user_id" tableName="recurring_bills">
+            <column name="user_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bills_user_status" tableName="recurring_bills">
+            <column name="user_id"/>
+            <column name="status"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bills_status" tableName="recurring_bills">
+            <column name="status"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bills_user_category" tableName="recurring_bills">
+            <column name="user_id"/>
+            <column name="category_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20261231-02-add-recurring-bills-check-constraints" author="rohit kumar">
+        <sql>
+            ALTER TABLE recurring_bills
+                ADD CONSTRAINT chk_recurring_bills_fixed_amount
+                    CHECK (amount_type &lt;&gt; 'FIXED' OR amount IS NOT NULL),
+                ADD CONSTRAINT chk_recurring_bills_auto_post_fixed
+                    CHECK (NOT auto_post OR amount_type = 'FIXED'),
+                ADD CONSTRAINT chk_recurring_bills_interval_positive
+                    CHECK (interval_count &gt; 0),
+                ADD CONSTRAINT chk_recurring_bills_reminder_days
+                    CHECK (reminder_days_before BETWEEN 0 AND 30);
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE recurring_bills
+                DROP CONSTRAINT IF EXISTS chk_recurring_bills_reminder_days,
+                DROP CONSTRAINT IF EXISTS chk_recurring_bills_interval_positive,
+                DROP CONSTRAINT IF EXISTS chk_recurring_bills_auto_post_fixed,
+                DROP CONSTRAINT IF EXISTS chk_recurring_bills_fixed_amount;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231-03-add-recurring-bills-payment-methods-gin-index" author="rohit kumar">
+        <sql>
+            CREATE INDEX idx_recurring_bills_payment_methods_gin
+                ON recurring_bills USING GIN (payment_methods jsonb_path_ops);
+        </sql>
+        <rollback>
+            <sql>DROP INDEX IF EXISTS idx_recurring_bills_payment_methods_gin;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231-06-add-key-column-recurring-bills" author="rohit kumar">
+        <addColumn tableName="recurring_bills">
+            <column name="key" type="VARCHAR(100)" defaultValue="₹">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="recurring_bills" columnName="key"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 
@@ -17,6 +18,7 @@ import java.util.List;
 @EnableAsync
 @SpringBootApplication
 @RequiredArgsConstructor
+@EnableScheduling
 public class ManageYourMoneyBackendApplication implements CommandLineRunner {
 
     private final FirestoreService firestoreService;

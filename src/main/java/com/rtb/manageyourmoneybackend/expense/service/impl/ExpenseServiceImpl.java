@@ -8,6 +8,7 @@ import com.rtb.manageyourmoneybackend.common.service.HelperServiceImpl;
 import com.rtb.manageyourmoneybackend.expense.adapter.ExpenseAdapter;
 import com.rtb.manageyourmoneybackend.expense.dto.*;
 import com.rtb.manageyourmoneybackend.expense.entity.Expense;
+import com.rtb.manageyourmoneybackend.expense.event.ExpenseDeletedEvent;
 import com.rtb.manageyourmoneybackend.expense.filter.DateRangePreset;
 import com.rtb.manageyourmoneybackend.expense.mapper.ExpenseMapper;
 import com.rtb.manageyourmoneybackend.expense.repository.ExpenseRepository;
@@ -30,6 +31,7 @@ import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final UserService userService;
     private final FirestoreService firestoreService;
     private final HelperServiceImpl helperService;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final String[] EXPENSE_USER_CACHES = {
             CacheNameConstants.EXPENSE_BY_ID,
@@ -576,7 +579,6 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Override
     @Transactional
     public void delete(Long userId, Long id) {
-
         validateIdField(userId, "userId");
         validateIdField(id, "id");
 
@@ -584,8 +586,11 @@ public class ExpenseServiceImpl implements ExpenseService {
         if (byIdAndUserId.isEmpty()) {
             throw new ResourceNotFoundException("Expense not found with id: " + id + " for current user");
         }
+
+        Expense expense = byIdAndUserId.get();
+        eventPublisher.publishEvent(new ExpenseDeletedEvent(id)); // runs hook before delete
         expenseRepository.deleteById(id);
-        deleteFromFirestore(byIdAndUserId.get().getKey());
+        deleteFromFirestore(expense.getKey());
         evictUserCaches(userId);
     }
 

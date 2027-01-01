@@ -17,6 +17,7 @@ import com.rtb.manageyourmoneybackend.expensecategory.repository.ExpenseCategory
 import com.rtb.manageyourmoneybackend.expensecategory.service.ExpenseCategoryService;
 import com.rtb.manageyourmoneybackend.firebase.models.CategoryItem;
 import com.rtb.manageyourmoneybackend.firebase.sevice.FirestoreService;
+import com.rtb.manageyourmoneybackend.recurring.service.RecurringBillService;
 import com.rtb.manageyourmoneybackend.user.model.UserEntity;
 import com.rtb.manageyourmoneybackend.user.repository.UserRepository;
 import com.rtb.manageyourmoneybackend.user.service.UserService;
@@ -41,6 +42,8 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
+import static com.rtb.manageyourmoneybackend.common.util.CommonAppUtil.validateIdField;
+
 /**
  * Default {@link ExpenseCategoryService} implementation.
  * <p>
@@ -62,17 +65,22 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     private final CacheEvictionService cacheEvictionService;
     private final FirestoreService firestoreService;
     private final HelperServiceImpl helperService;
+    private final RecurringBillService recurringBillService;
 
     private static final String[] CATEGORY_USER_CACHES = {
             CacheNameConstants.EXPENSE_CATEGORY_BY_ID,
-            CacheNameConstants.EXPENSE_CATEGORY_LIST
+            CacheNameConstants.EXPENSE_CATEGORY_LIST,
+            CacheNameConstants.RECURRING_BILL_BY_ID,
+            CacheNameConstants.RECURRING_BILL_LIST,
+            CacheNameConstants.RECURRING_OCCURRENCE_BY_ID,
+            CacheNameConstants.RECURRING_OCCURRENCE_LIST
     };
 
     @Override
     @Transactional
     public ExpenseCategoryCreateResult create(Long userId, ExpenseCategoryCreateRequestDTO request) {
 
-        CommonAppUtil.validateIdField(userId, "userId");
+        validateIdField(userId, "userId");
 
         String normalizedName = normalizeName(request.getName());
 
@@ -145,8 +153,8 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
             condition = "#userId != null && #id != null"
     )
     public ExpenseCategoryResponseDTO getById(Long id, Long userId) {
-        CommonAppUtil.validateIdField(userId, "userId");
-        CommonAppUtil.validateIdField(id, "id");
+        validateIdField(userId, "userId");
+        validateIdField(id, "id");
         ExpenseCategory entity = findEntityOrThrow(id, userId);
         ExpenseCategoryResponseDTO responseDto = expenseCategoryMapper.toResponseDto(entity);
         responseDto.setTotalExpenseAmount(expenseRepository.sumAmountByUserIdAndCategoryId(userId, id));
@@ -159,7 +167,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
             key = "#userId + ':page:' + #pageable.pageNumber + ':' + #pageable.pageSize + ':' + #pageable.sort.toString()"
     )
     public PageResponse<ExpenseCategoryResponseDTO> getAll(Long userId, Pageable pageable) {
-        CommonAppUtil.validateIdField(userId, "userId");
+        validateIdField(userId, "userId");
 
         Page<ExpenseCategory> page = expenseCategoryRepository.findAllByUser_Id(userId, pageable);
 
@@ -170,7 +178,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
 
     @Override
     public CategoryNameResponseDTO getAllCategoryNames(Long userId) {
-        CommonAppUtil.validateIdField(userId, "userId");
+        validateIdField(userId, "userId");
         return new CategoryNameResponseDTO(expenseCategoryRepository.findAllCategoryNamesByUserId(userId));
     }
 
@@ -182,7 +190,7 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     )
     public PageResponse<ExpenseCategoryResponseDTO> search(Long userId, String name, Pageable pageable) {
 
-        CommonAppUtil.validateIdField(userId, "userId");
+        validateIdField(userId, "userId");
 
         String query = normalizeName(name);
         Page<ExpenseCategoryResponseDTO> responses = expenseCategoryRepository.findByUser_IdAndNameContainingIgnoreCase(userId, query, pageable)
@@ -199,8 +207,8 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     @CachePut(value = "expense_category", key = "#userId + ':' + #id")
     public ExpenseCategoryResponseDTO update(Long id, Long userId, ExpenseCategoryUpdateRequestDTO request) {
 
-        CommonAppUtil.validateIdField(userId, "userId");
-        CommonAppUtil.validateIdField(id, "id");
+        validateIdField(userId, "userId");
+        validateIdField(id, "id");
 
         ExpenseCategory entity = findEntityOrThrow(id, userId);
 
@@ -235,13 +243,16 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
     @Transactional
     @CacheEvict(value = "expense_category", key = "#userId + ':' + #id")
     public void delete(Long id, Long userId) {
-        CommonAppUtil.validateIdField(userId, "userId");
-        CommonAppUtil.validateIdField(id, "id");
+        validateIdField(userId, "userId");
+        validateIdField(id, "id");
 
         Optional<ExpenseCategory> byIdAndUserId = expenseCategoryRepository.findByIdAndUser_Id(id, userId);
         if (byIdAndUserId.isEmpty()) {
             throw ResourceNotFoundException.of("ExpenseCategory", id);
         }
+
+        recurringBillService.ensureCategoryNotInUse(id); // 409 when ACTIVE / PAUSED bills use it
+
         expenseCategoryRepository.deleteById(id);
         deleteFromFirestore(byIdAndUserId.get().getKey());
         evictUserCaches(userId);

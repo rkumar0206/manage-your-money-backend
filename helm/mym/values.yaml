@@ -27,6 +27,9 @@ app:
     accessTokenExpirationMillis: "900000"
     refreshTokenExpirationMillis: "604800000"
 
+  scheduler:
+    cron: "0 5 0 * * *"
+
   image:
     repository: ghcr.io/rkumar0206/mym-backend
     tag: "" # Overridden dynamically in GitHub Actions
