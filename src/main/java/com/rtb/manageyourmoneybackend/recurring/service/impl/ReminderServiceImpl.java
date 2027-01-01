@@ -66,7 +66,7 @@ public class ReminderServiceImpl implements ReminderService {
 
     @Override
     @Transactional
-    @Cacheable(cacheNames = CacheNameConstants.REMINDER_ACTIVE, key = "#userId")
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_ACTIVE, key = "#userId + ':active'")
     public ActiveRemindersResponseDTO getActive(Long userId) {
         validateIdField(userId, "userId");
         Instant now = Instant.now();
@@ -122,7 +122,7 @@ public class ReminderServiceImpl implements ReminderService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheNameConstants.REMINDER_COUNT, key = "#userId")
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_COUNT, key = "#userId + ':count'")
     public ReminderCountResponseDTO getActiveCount(Long userId) {
         validateIdField(userId, "userId");
 
@@ -232,7 +232,7 @@ public class ReminderServiceImpl implements ReminderService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheNameConstants.REMINDER_SCHEDULED, key = "#userId")
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_SCHEDULED, key = "#userId + ':scheduled'")
     public ActiveRemindersResponseDTO getScheduled(Long userId) {
         validateIdField(userId, "userId");
 

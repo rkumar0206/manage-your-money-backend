@@ -339,7 +339,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheNameConstants.RECURRING_BILL_SUMMARY, key = "#userId")
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_BILL_SUMMARY, key = "#userId + ':summary'")
     public RecurringBillSummaryResponseDTO getSummary(Long userId) {
 
         validateIdField(userId, "userId");
