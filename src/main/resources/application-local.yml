@@ -126,7 +126,7 @@ app:
   recurring-bills:
     scheduler:
       enabled: true
-      cron: "0 5 0 * * *"
+      cron: ${RECURRING_BILL_SCHEDULER_CRON:0 5 0 * * *}
       zone: "Asia/Kolkata"
 
 jwt:

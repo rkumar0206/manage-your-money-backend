@@ -30,3 +30,4 @@ data:
   REDIS_PORT: {{ .Values.redis.containerPort | quote }}
 
   UPDATE_TO_FIRESTORE: {{ .Values.firebase.updateToFirestoreEnabled | quote}}
+  RECURRING_BILL_SCHEDULER_CRON: {{ .Values.app.scheduler.cron | quote }}
