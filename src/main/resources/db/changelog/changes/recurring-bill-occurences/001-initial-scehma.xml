@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+
+    <!-- ========================================================= -->
+    <!-- Recurring bill occurrences                              -->
+    <!-- ========================================================= -->
+
+    <changeSet id="20261231-01-create-recurring-bill-occurrences-table" author="rohit kumar">
+        <createTable tableName="recurring_bill_occurrences">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false"
+                             primaryKeyName="pk_recurring_bill_occurrences"/>
+            </column>
+            <column name="bill_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="due_date" type="date">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expected_amount" type="decimal(19, 2)"/>
+            <column name="status" type="varchar(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="paid_at" type="timestamp"/>
+            <column name="paid_amount" type="decimal(19, 2)"/>
+            <column name="paid_source" type="varchar(20)"/>
+            <column name="expense_id" type="bigint"/>
+            <column name="note" type="varchar(500)"/>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addAutoIncrement tableName="recurring_bill_occurrences" columnName="id"
+                          columnDataType="bigint" startWith="1" incrementBy="1"/>
+
+        <addUniqueConstraint tableName="recurring_bill_occurrences"
+                             columnNames="bill_id, due_date"
+                             constraintName="uq_recurring_bill_occurrences_bill_due"/>
+
+        <addForeignKeyConstraint baseTableName="recurring_bill_occurrences" baseColumnNames="bill_id"
+                                 referencedTableName="recurring_bills" referencedColumnNames="id"
+                                 constraintName="fk_recurring_bill_occurrences_on_recurring_bills"
+                                 onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint baseTableName="recurring_bill_occurrences" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_recurring_bill_occurrences_on_users"
+                                 onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint baseTableName="recurring_bill_occurrences" baseColumnNames="expense_id"
+                                 referencedTableName="expenses" referencedColumnNames="id"
+                                 constraintName="fk_recurring_bill_occurrences_on_expenses"
+                                 onDelete="SET NULL"/>
+
+        <createIndex indexName="idx_recurring_bill_occurrences_user_status_due_date"
+                     tableName="recurring_bill_occurrences">
+            <column name="user_id"/>
+            <column name="status"/>
+            <column name="due_date"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bill_occurrences_bill_status_due_date"
+                     tableName="recurring_bill_occurrences">
+            <column name="bill_id"/>
+            <column name="status"/>
+            <column name="due_date"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bill_occurrences_status_due_date"
+                     tableName="recurring_bill_occurrences">
+            <column name="status"/>
+            <column name="due_date"/>
+        </createIndex>
+
+        <createIndex indexName="idx_recurring_bill_occurrences_expense_id"
+                     tableName="recurring_bill_occurrences">
+            <column name="expense_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20261231-07-add-key-column-recurring-bill-occurrences" author="rohit kumar">
+        <addColumn tableName="recurring_bill_occurrences">
+            <column name="key" type="VARCHAR(100)" defaultValue="₹">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="recurring_bill_occurrences" columnName="key"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

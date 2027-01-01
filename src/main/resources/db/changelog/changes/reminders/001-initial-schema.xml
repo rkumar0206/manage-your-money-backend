@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- ========================================================= -->
+    <!-- Reminders                                               -->
+    <!-- ========================================================= -->
+
+    <changeSet id="20261231-01-create-reminders-table" author="rohit kumar">
+        <createTable tableName="reminders">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false" primaryKeyName="pk_reminders"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ref_type" type="varchar(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ref_id" type="bigint"/>
+            <column name="title" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message" type="varchar(500)"/>
+            <column name="remind_at" type="timestamp">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="channel" type="varchar(20)" defaultValue="IN_APP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="timestamp" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modified" type="timestamp">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addAutoIncrement tableName="reminders" columnName="id" columnDataType="bigint"
+                          startWith="1" incrementBy="1"/>
+
+        <addForeignKeyConstraint baseTableName="reminders" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_reminders_on_users"
+                                 onDelete="CASCADE"/>
+
+        <createIndex indexName="idx_reminders_user_status_remind_at" tableName="reminders">
+            <column name="user_id"/>
+            <column name="status"/>
+            <column name="remind_at"/>
+        </createIndex>
+
+        <createIndex indexName="idx_reminders_ref_type_ref_id" tableName="reminders">
+            <column name="ref_type"/>
+            <column name="ref_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20261231-08-add-key-column-reminders" author="rohit kumar">
+        <addColumn tableName="reminders">
+            <column name="key" type="VARCHAR(100)" defaultValue="₹">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="reminders" columnName="key"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

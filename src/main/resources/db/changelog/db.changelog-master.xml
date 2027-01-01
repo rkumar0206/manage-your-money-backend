@@ -18,4 +18,7 @@
     <include file="db/changelog/changes/split-expense/001-create-splitwise-tables.xml"/>
     <include file="db/changelog/changes/001-intital-renters-table/001-intital-renters-tables.xml"/>
     <include file="db/changelog/changes/002-users-add-uid-column/002-users-add-uid-column.xml"/>
+    <include file="db/changelog/changes/recurring-bills/001-initial-schema.xml"/>
+    <include file="db/changelog/changes/recurring-bill-occurences/001-initial-scehma.xml"/>
+    <include file="db/changelog/changes/reminders/001-initial-schema.xml"/>
 </databaseChangeLog>

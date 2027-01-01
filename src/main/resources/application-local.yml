@@ -113,6 +113,11 @@ app:
       renterPaymentId: 30m
   security:
     max-active-sessions: ${MAX_ACTIVE_SESSIONS:5}
+  recurring-bills:
+    scheduler:
+      enabled: true
+      cron: "0 5 0 * * *"
+      zone: "Asia/Kolkata"
 
 jwt:
   properties:
