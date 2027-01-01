@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.recurring.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.BadRequestException;
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.exception.ResourceNotFoundException;
@@ -21,6 +23,8 @@ import com.rtb.manageyourmoneybackend.recurring.repository.ReminderRepository;
 import com.rtb.manageyourmoneybackend.recurring.service.ReminderService;
 import com.rtb.manageyourmoneybackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +43,7 @@ import static com.rtb.manageyourmoneybackend.common.util.CommonAppUtil.validateI
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ReminderServiceImpl implements ReminderService {
 
     private static final List<ReminderStatus> ACTIVE_STATUSES =
@@ -47,6 +52,13 @@ public class ReminderServiceImpl implements ReminderService {
     private final ReminderRepository reminderRepository;
     private final RecurringBillOccurrenceRepository occurrenceRepository;
     private final UserRepository userRepository;
+    private final CacheEvictionService cacheEvictionService;
+
+    private static final String[] REMINDER_USER_CACHES = {
+            CacheNameConstants.REMINDER_ACTIVE,
+            CacheNameConstants.REMINDER_COUNT,
+            CacheNameConstants.REMINDER_SCHEDULED
+    };
 
     // =========================================================================
     // Active feed / count
@@ -54,6 +66,7 @@ public class ReminderServiceImpl implements ReminderService {
 
     @Override
     @Transactional
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_ACTIVE, key = "#userId")
     public ActiveRemindersResponseDTO getActive(Long userId) {
         validateIdField(userId, "userId");
         Instant now = Instant.now();
@@ -109,6 +122,7 @@ public class ReminderServiceImpl implements ReminderService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_COUNT, key = "#userId")
     public ReminderCountResponseDTO getActiveCount(Long userId) {
         validateIdField(userId, "userId");
 
@@ -142,6 +156,7 @@ public class ReminderServiceImpl implements ReminderService {
             reminderRepository.save(reminder);
         }
 
+        evictUserCaches(userId);
         return toResponse(reminder, loadOccurrenceIfAny(reminder));
     }
 
@@ -165,6 +180,7 @@ public class ReminderServiceImpl implements ReminderService {
         reminder.setModified(now);
         reminderRepository.save(reminder);
 
+        evictUserCaches(userId);
         return toResponse(reminder, loadOccurrenceIfAny(reminder));
     }
 
@@ -194,6 +210,7 @@ public class ReminderServiceImpl implements ReminderService {
         reminder.setModified(now);
 
         Reminder saved = reminderRepository.save(reminder);
+        evictUserCaches(userId);
         return toResponse(saved, null);
     }
 
@@ -210,10 +227,12 @@ public class ReminderServiceImpl implements ReminderService {
         }
 
         reminderRepository.delete(reminder);
+        evictUserCaches(userId);
     }
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.REMINDER_SCHEDULED, key = "#userId")
     public ActiveRemindersResponseDTO getScheduled(Long userId) {
         validateIdField(userId, "userId");
 
@@ -281,5 +300,14 @@ public class ReminderServiceImpl implements ReminderService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void evictUserCaches(Long userId) {
+        if (userId == null) return;
+        try {
+            cacheEvictionService.evictByUser(userId, REMINDER_USER_CACHES);
+        } catch (Exception ex) {
+            log.warn("Reminder cache eviction failed for userId={}: {}", userId, ex.getMessage());
+        }
     }
 }

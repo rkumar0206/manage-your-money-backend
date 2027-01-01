@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.recurring.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.BadRequestException;
 import com.rtb.manageyourmoneybackend.common.exception.DuplicateResourceException;
 import com.rtb.manageyourmoneybackend.common.exception.ResourceNotFoundException;
@@ -16,7 +18,6 @@ import com.rtb.manageyourmoneybackend.recurring.dto.PayOccurrenceRequest;
 import com.rtb.manageyourmoneybackend.recurring.dto.SkipOccurrenceRequest;
 import com.rtb.manageyourmoneybackend.recurring.entity.RecurringBill;
 import com.rtb.manageyourmoneybackend.recurring.entity.RecurringBillOccurrence;
-import com.rtb.manageyourmoneybackend.recurring.entity.Reminder;
 import com.rtb.manageyourmoneybackend.recurring.enums.*;
 import com.rtb.manageyourmoneybackend.recurring.repository.RecurringBillOccurrenceRepository;
 import com.rtb.manageyourmoneybackend.recurring.repository.ReminderRepository;
@@ -25,6 +26,8 @@ import com.rtb.manageyourmoneybackend.recurring.service.RecurringOccurrenceServi
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -38,10 +41,10 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceService {
 
     private static final ZoneId APP_ZONE = ZoneId.of("Asia/Kolkata");
@@ -54,6 +57,19 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
     private final ExpenseRepository expenseRepository;
     private final ExpenseService expenseService;
     private final RecurringOccurrenceGenerator generator;
+    private final CacheEvictionService cacheEvictionService;
+
+    private static final String[] RECURRING_USER_CACHES = {
+            CacheNameConstants.RECURRING_BILL_BY_ID,
+            CacheNameConstants.RECURRING_BILL_LIST,
+            CacheNameConstants.RECURRING_BILL_SUMMARY,
+            CacheNameConstants.RECURRING_UPCOMING,
+            CacheNameConstants.RECURRING_OCCURRENCE_BY_ID,
+            CacheNameConstants.RECURRING_OCCURRENCE_LIST,
+            CacheNameConstants.REMINDER_ACTIVE,
+            CacheNameConstants.REMINDER_COUNT,
+            CacheNameConstants.REMINDER_SCHEDULED
+    };
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -64,6 +80,14 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_OCCURRENCE_LIST,
+            key = "#userId + ':bill=' + (#billId == null ? '' : #billId)"
+                    + " + ':status=' + (#status == null ? '' : #status)"
+                    + " + ':from=' + (#from == null ? '' : #from)"
+                    + " + ':to=' + (#to == null ? '' : #to)"
+                    + " + ':page:' + #pageable.pageNumber"
+                    + " + ':' + #pageable.pageSize"
+                    + " + ':' + #pageable.sort.toString()")
     public PageResponse<OccurrenceResponseDTO> search(
             Long userId,
             Long billId,
@@ -81,6 +105,9 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_OCCURRENCE_BY_ID,
+            key = "#userId + ':' + #id",
+            condition = "#userId != null && #id != null")
     public OccurrenceResponseDTO getById(Long userId, Long id) {
         RecurringBillOccurrence occ = occurrenceRepository.findByIdAndUser_Id(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Occurrence not found"));
@@ -164,6 +191,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
                 now
         );
 
+        evictUserCaches(userId);
         return toResponse(occ, LocalDate.now(APP_ZONE));
     }
 
@@ -209,6 +237,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
                 now
         );
 
+        evictUserCaches(userId);
         return toResponse(occ, LocalDate.now(APP_ZONE));
     }
 
@@ -253,6 +282,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
 
         ensureActiveReminder(bill, occ, now);
 
+        evictUserCaches(userId);
         return toResponse(occ, today);
     }
 
@@ -330,6 +360,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
             reminderRepository.save(generator.buildReminder(bill, occ, now));
         }
 
+        evictUserCaches(userId);
         return toResponse(occ, today);
     }
 
@@ -366,6 +397,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
         occ.setModified(now);
         occurrenceRepository.save(occ);
 
+        evictUserCaches(occ.getUser().getId());
         ensureActiveReminder(occ.getBill(), occ, now);
     }
 
@@ -419,6 +451,7 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
                 now
         );
 
+        evictUserCaches(occ.getUser().getId());
         return toResponse(occ, today);
     }
 
@@ -498,5 +531,14 @@ public class RecurringOccurrenceServiceImpl implements RecurringOccurrenceServic
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void evictUserCaches(Long userId) {
+        if (userId == null) return;
+        try {
+            cacheEvictionService.evictByUser(userId, RECURRING_USER_CACHES);
+        } catch (Exception ex) {
+            log.warn("Occurrence cache eviction failed for userId={}: {}", userId, ex.getMessage());
+        }
     }
 }

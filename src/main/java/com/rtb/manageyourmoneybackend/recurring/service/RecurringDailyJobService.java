@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.recurring.service;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.recurring.entity.RecurringBill;
 import com.rtb.manageyourmoneybackend.recurring.entity.RecurringBillOccurrence;
 import com.rtb.manageyourmoneybackend.recurring.enums.BillStatus;
@@ -23,6 +25,10 @@ import java.util.List;
  *
  * <p>Order matters: generation → auto-post → mark overdue → complete ended.
  * Re-running any phase is idempotent.</p>
+ *
+ * <p>Cache eviction happens <b>after</b> each item's transaction commits
+ * (the user id is captured inside the lambda and evicted outside), so a
+ * concurrent read cannot re-cache pre-commit state.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -38,6 +44,7 @@ public class RecurringDailyJobService {
     private final RecurringOccurrenceGenerator generator;
     private final RecurringOccurrenceService occurrenceService;
     private final TransactionTemplate transactionTemplate;
+    private final CacheEvictionService cacheEvictionService;
 
     public void runDaily() {
         LocalDate today = LocalDate.now(APP_ZONE);
@@ -63,16 +70,18 @@ public class RecurringDailyJobService {
 
         for (Long billId : billIds) {
             try {
-                Boolean ok = transactionTemplate.execute(status -> {
+                Long userId = transactionTemplate.execute(status -> {
                     RecurringBill bill = billRepository.findByIdWithUser(billId).orElse(null);
                     if (bill == null || bill.getStatus() != BillStatus.ACTIVE) {
-                        return false;
+                        return null;
                     }
                     generator.generateForBill(bill, today, now);
-                    return true;
+                    return bill.getUser().getId();
                 });
-                if (Boolean.TRUE.equals(ok)) {
+
+                if (userId != null) {
                     processed++;
+                    evictUserCaches(userId);
                 }
             } catch (Exception e) {
                 log.error("Occurrence generation failed for bill {}", billId, e);
@@ -92,14 +101,24 @@ public class RecurringDailyJobService {
 
         for (RecurringBillOccurrence occ : due) {
             try {
-                Boolean wasAutoPosted = transactionTemplate.execute(status -> {
+                Long userId = transactionTemplate.execute(status -> {
                     boolean wasOpen = occ.getStatus() == OccurrenceStatus.PENDING
                             || occ.getStatus() == OccurrenceStatus.OVERDUE;
                     occurrenceService.autoPost(occ.getId());
-                    return wasOpen;
+                    if (!wasOpen) {
+                        return null;
+                    }
+                    // Re-read inside the transaction so lazy user access is safe.
+                    // (RecurringOccurrenceServiceImpl.autoPost also evicts pre-commit;
+                    // this is the post-commit safety net for the scheduler path.)
+                    return occurrenceRepository.findById(occ.getId())
+                            .map(o -> o.getUser().getId())
+                            .orElse(null);
                 });
-                if (Boolean.TRUE.equals(wasAutoPosted)) {
+
+                if (userId != null) {
                     posted++;
+                    evictUserCaches(userId);
                 }
             } catch (Exception e) {
                 log.error("Auto-post failed for occurrence {}", occ.getId(), e);
@@ -112,6 +131,12 @@ public class RecurringDailyJobService {
     // Phase 3: mark PENDING occurrences with dueDate < today as OVERDUE
     // =========================================================================
 
+    /**
+     * Bulk update across users; no user id in scope. Relies on the short TTLs
+     * (reminderActive / reminderCount 1m, summary / upcoming 5m, occurrence
+     * lists 10m). See the optional per-user variant in the notes if you want
+     * immediate eviction.
+     */
     private int markOverdue(LocalDate today, Instant now) {
         try {
             Integer updated = transactionTemplate.execute(status ->
@@ -138,27 +163,44 @@ public class RecurringDailyJobService {
 
         for (RecurringBill bill : candidates) {
             try {
-                Boolean ok = transactionTemplate.execute(status -> {
+                Long userId = transactionTemplate.execute(status -> {
                     if (occurrenceRepository.existsByBill_IdAndStatusIn(
                             bill.getId(), OPEN_STATUSES)) {
-                        return false;
+                        return null;
                     }
                     RecurringBill fresh = billRepository.findById(bill.getId()).orElse(null);
                     if (fresh == null || fresh.getStatus() != BillStatus.ACTIVE) {
-                        return false;
+                        return null;
                     }
                     fresh.setStatus(BillStatus.COMPLETED);
                     fresh.setModified(now);
                     billRepository.save(fresh);
-                    return true;
+                    return fresh.getUser().getId();
                 });
-                if (Boolean.TRUE.equals(ok)) {
+
+                if (userId != null) {
                     completed++;
+                    evictUserCaches(userId);
                 }
             } catch (Exception e) {
                 log.error("Bill completion failed for bill {}", bill.getId(), e);
             }
         }
         return completed;
+    }
+
+    // =========================================================================
+    // Cache eviction
+    // =========================================================================
+
+    private void evictUserCaches(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            cacheEvictionService.evictByUser(userId, CacheNameConstants.RECURRING_USER_CACHES);
+        } catch (Exception ex) {
+            log.warn("Recurring cache eviction failed for userId={}: {}", userId, ex.getMessage());
+        }
     }
 }

@@ -69,7 +69,11 @@ public class ExpenseCategoryServiceImpl implements ExpenseCategoryService {
 
     private static final String[] CATEGORY_USER_CACHES = {
             CacheNameConstants.EXPENSE_CATEGORY_BY_ID,
-            CacheNameConstants.EXPENSE_CATEGORY_LIST
+            CacheNameConstants.EXPENSE_CATEGORY_LIST,
+            CacheNameConstants.RECURRING_BILL_BY_ID,
+            CacheNameConstants.RECURRING_BILL_LIST,
+            CacheNameConstants.RECURRING_OCCURRENCE_BY_ID,
+            CacheNameConstants.RECURRING_OCCURRENCE_LIST
     };
 
     @Override

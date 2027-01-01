@@ -34,6 +34,38 @@ public final class CacheNameConstants {
     public static final String RENTER_PAYMENT_LIST = "renterPaymentList";
     public static final String RENTER_PAYMENT_ID = "renterPaymentId";
 
+    // Recurring bills
+    public static final String RECURRING_BILL_BY_ID    = "recurringBillById";
+    public static final String RECURRING_BILL_LIST     = "recurringBillList";
+    public static final String RECURRING_BILL_SUMMARY  = "recurringBillSummary";
+    public static final String RECURRING_UPCOMING      = "recurringUpcoming";
+
+    // Recurring bill occurrences
+    public static final String RECURRING_OCCURRENCE_BY_ID = "recurringOccurrenceById";
+    public static final String RECURRING_OCCURRENCE_LIST  = "recurringOccurrenceList";
+
+    // Reminders
+    public static final String REMINDER_ACTIVE    = "reminderActive";
+    public static final String REMINDER_COUNT     = "reminderCount";
+    public static final String REMINDER_SCHEDULED = "reminderScheduled";
+
+    /**
+     * Every recurring-bill / occurrence / reminder cache. Evict this set on any
+     * mutation inside the recurring feature (bill create/update/pause/resume/archive,
+     * occurrence pay/skip/reopen/adjust, reminder dismiss/snooze/create/delete).
+     */
+    public static final String[] RECURRING_USER_CACHES = {
+            RECURRING_BILL_BY_ID,
+            RECURRING_BILL_LIST,
+            RECURRING_BILL_SUMMARY,
+            RECURRING_UPCOMING,
+            RECURRING_OCCURRENCE_BY_ID,
+            RECURRING_OCCURRENCE_LIST,
+            REMINDER_ACTIVE,
+            REMINDER_COUNT,
+            REMINDER_SCHEDULED
+    };
+
     /** Used to validate YAML config at startup. Keep in sync with the fields above. */
     public static final Set<String> ALL = Set.of(
             USER,
@@ -52,6 +84,15 @@ public final class CacheNameConstants {
             RENTERS_LIST,
             RENTERS_BY_ID,
             RENTER_PAYMENT_LIST,
-            RENTER_PAYMENT_ID
+            RENTER_PAYMENT_ID,
+            RECURRING_BILL_BY_ID,
+            RECURRING_BILL_LIST,
+            RECURRING_BILL_SUMMARY,
+            RECURRING_UPCOMING,
+            RECURRING_OCCURRENCE_BY_ID,
+            RECURRING_OCCURRENCE_LIST,
+            REMINDER_ACTIVE,
+            REMINDER_COUNT,
+            REMINDER_SCHEDULED
     );
 }

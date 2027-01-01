@@ -1,5 +1,7 @@
 package com.rtb.manageyourmoneybackend.recurring.service.impl;
 
+import com.rtb.manageyourmoneybackend.common.cache.CacheEvictionService;
+import com.rtb.manageyourmoneybackend.common.cache.CacheNameConstants;
 import com.rtb.manageyourmoneybackend.common.exception.BadRequestException;
 import com.rtb.manageyourmoneybackend.common.model.PageResponse;
 import com.rtb.manageyourmoneybackend.expensecategory.entity.ExpenseCategory;
@@ -16,6 +18,8 @@ import com.rtb.manageyourmoneybackend.recurring.service.RecurringBillService;
 import com.rtb.manageyourmoneybackend.recurring.service.RecurringOccurrenceGenerator;
 import com.rtb.manageyourmoneybackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +41,7 @@ import static com.rtb.manageyourmoneybackend.common.util.CommonAppUtil.validateI
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RecurringBillServiceImpl implements RecurringBillService {
 
     private static final ZoneId APP_ZONE = ZoneId.of("Asia/Kolkata");
@@ -53,6 +58,19 @@ public class RecurringBillServiceImpl implements RecurringBillService {
     private final ExpenseCategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final RecurringOccurrenceGenerator generator;
+    private final CacheEvictionService cacheEvictionService;
+
+    private static final String[] RECURRING_USER_CACHES = {
+            CacheNameConstants.RECURRING_BILL_BY_ID,
+            CacheNameConstants.RECURRING_BILL_LIST,
+            CacheNameConstants.RECURRING_BILL_SUMMARY,
+            CacheNameConstants.RECURRING_UPCOMING,
+            CacheNameConstants.RECURRING_OCCURRENCE_BY_ID,
+            CacheNameConstants.RECURRING_OCCURRENCE_LIST,
+            CacheNameConstants.REMINDER_ACTIVE,
+            CacheNameConstants.REMINDER_COUNT,
+            CacheNameConstants.REMINDER_SCHEDULED
+    };
 
     // =========================================================================
     // List / Get
@@ -60,6 +78,12 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_BILL_LIST,
+            key = "#userId + ':status=' + (#status == null ? '' : #status)"
+                    + " + ':arch=' + #includeArchived"
+                    + " + ':page:' + #pageable.pageNumber"
+                    + " + ':' + #pageable.pageSize"
+                    + " + ':' + #pageable.sort.toString()")
     public PageResponse<RecurringBillResponseDTO> list(
             Long userId,
             BillStatus status,
@@ -83,6 +107,9 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_BILL_BY_ID,
+            key = "#userId + ':' + #id",
+            condition = "#userId != null && #id != null")
     public RecurringBillResponseDTO getById(Long userId, Long id) {
 
         validateIdField(userId, "userId");
@@ -138,6 +165,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
         generator.generateForBill(bill, today, now);
 
+        evictUserCaches(userId);
         Map<Long, LocalDate> nextDue = nextDueDateMap(List.of(bill.getId()));
         return toResponse(bill, nextDue.get(bill.getId()));
     }
@@ -212,6 +240,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
         }
 
         Map<Long, LocalDate> nextDue = nextDueDateMap(List.of(bill.getId()));
+        evictUserCaches(userId);
         return toResponse(bill, nextDue.get(bill.getId()));
     }
 
@@ -247,6 +276,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
         deleteFuturePendingOccurrencesAndCancelReminders(bill.getId(), today, now);
 
         Map<Long, LocalDate> nextDue = nextDueDateMap(List.of(bill.getId()));
+        evictUserCaches(userId);
         return toResponse(bill, nextDue.get(bill.getId()));
     }
 
@@ -278,6 +308,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
         generator.generateForBill(bill, today, now);
 
         Map<Long, LocalDate> nextDue = nextDueDateMap(List.of(bill.getId()));
+        evictUserCaches(userId);
         return toResponse(bill, nextDue.get(bill.getId()));
     }
 
@@ -299,6 +330,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
         billRepository.save(bill);
 
         deleteAllOpenOccurrencesAndCancelReminders(bill.getId(), now);
+        evictUserCaches(userId);
     }
 
     // =========================================================================
@@ -307,6 +339,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_BILL_SUMMARY, key = "#userId")
     public RecurringBillSummaryResponseDTO getSummary(Long userId) {
 
         validateIdField(userId, "userId");
@@ -386,6 +419,7 @@ public class RecurringBillServiceImpl implements RecurringBillService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheNameConstants.RECURRING_UPCOMING, key = "#userId + ':' + #days")
     public UpcomingOccurrencesResponseDTO getUpcoming(Long userId, int days) {
 
         validateIdField(userId, "userId");
@@ -746,6 +780,14 @@ public class RecurringBillServiceImpl implements RecurringBillService {
         CategoryAccumulator(Long categoryId, String categoryName) {
             this.categoryId = categoryId;
             this.categoryName = categoryName;
+        }
+    }
+
+    private void evictUserCaches(Long userId) {
+        try {
+            cacheEvictionService.evictByUser(userId, RECURRING_USER_CACHES);
+        } catch (Exception ex) {
+            log.warn("Recurring bill cache eviction failed for userId={}: {}", userId, ex.getMessage());
         }
     }
 }
